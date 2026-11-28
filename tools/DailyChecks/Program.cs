@@ -70,7 +70,7 @@ ApiController Controller(string user, string? cookie = null)
 var publicOnly = Controller("public-only");
 users.BindMusicApiService("public-only", "NeteaseCloudMusic", "9009");
 Check(await publicOnly.NeteaseDailyRecommendations(default) is ConflictObjectResult, "Public account binding cannot read personalized daily songs");
-Check(await publicOnly.DownloadNeteaseSongs(new[] { "1001" }, default) is ForbidResult,
+Check(await publicOnly.DownloadNeteaseSongs(new DownloadLibrary(directory), new[] { "1001" }, default) is ForbidResult,
     "A visitor bound to a different NetEase account cannot use the owner download route");
 var a = (NeteaseCloudMusicApi.DailyRecommendations)((OkObjectResult)await Controller("a", "visitor-a").NeteaseDailyRecommendations(default)).Value!;
 var b = (NeteaseCloudMusicApi.DailyRecommendations)((OkObjectResult)await Controller("b", "visitor-b").NeteaseDailyRecommendations(default)).Value!;
