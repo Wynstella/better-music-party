@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Net.NetworkInformation;
+using MusicParty.Desktop;
 
 namespace MusicPartyLauncher;
 
@@ -15,6 +16,7 @@ internal sealed class LauncherForm : Form
     private readonly RichTextBox _log = new();
     private readonly Button _start = new();
     private readonly Button _stop = new();
+    private readonly Button _restartAudio = new();
     private readonly Label _status = new();
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(2) };
     private readonly List<Process> _services = new();
@@ -22,12 +24,15 @@ internal sealed class LauncherForm : Form
     private readonly string _settingsPath;
     private readonly string _cookiePath;
     private bool _starting;
+    private bool _audioBusy;
+    private readonly bool _localDesktop;
+    private readonly TrayLifetime? _tray;
 
-    public LauncherForm(bool autoStart = false)
+    public LauncherForm(bool autoStart = false, bool localDesktop = false)
     {
-        Text = "Better Music Party · 更好的一起听 · beta1.0";
+        Text = "Better Music Party · 更好的一起听 · beta2.0";
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(800, 760);
+        ClientSize = new Size(800, 850);
         MinimumSize = new Size(780, 700);
         BackColor = Color.FromArgb(246, 248, 247);
         Font = new Font("Microsoft YaHei UI", 9F);
@@ -41,7 +46,10 @@ internal sealed class LauncherForm : Form
 
         BuildLayout();
         LoadSettings();
-        FormClosing += (_, _) => StopServices();
+        _localDesktop = localDesktop;
+        if (localDesktop) _tray = new TrayLifetime(this, "音趴 · 房间服务", () => _ = OpenLocalAudioAsync(), () => _ = RestartAudioAsync());
+        else Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        FormClosed += (_, _) => { StopServices(); _tray?.Dispose(); };
         if (autoStart) Shown += async (_, _) => await StartServicesAsync();
     }
 
@@ -64,7 +72,7 @@ internal sealed class LauncherForm : Form
         };
         var subtitle = new Label
         {
-            Text = "更好的一起听 · beta1.0 · 多人同步听歌与 SakuraFrp",
+            Text = "更好的一起听 · beta2.0 · 多人同步听歌与 SakuraFrp",
             ForeColor = Color.FromArgb(91, 108, 101),
             AutoSize = true,
             Location = new Point(26, 48)
@@ -162,8 +170,19 @@ internal sealed class LauncherForm : Form
         share.Controls.AddRange([_publicUrl, copyLink, openLink]);
         content.Controls.Add(share);
 
+        var audio = Section("本地音频助手", 80);
+        audio.Top = 446;
+        _restartAudio.Text = "重启音频助手";
+        _restartAudio.Location = new Point(16, 30);
+        _restartAudio.Size = new Size(150, 32);
+        _restartAudio.Enabled = File.Exists(Path.Combine(AppContext.BaseDirectory, "BetterMusicParty.Audio.exe"));
+        _restartAudio.Click += async (_, _) => await RestartAudioAsync();
+        audio.Controls.Add(_restartAudio);
+        audio.Controls.Add(MakeLabel("修复助手无响应或连接失败，仅中断本机音频。", 180, 37));
+        content.Controls.Add(audio);
+
         var logs = Section("运行状态", 176);
-        logs.Top = 446;
+        logs.Top = 536;
         logs.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
         _log.ReadOnly = true;
         _log.BorderStyle = BorderStyle.None;
@@ -238,18 +257,20 @@ internal sealed class LauncherForm : Form
         try
         {
             var root = FindProjectRoot();
+            foreach (var port in new[] { 3001, 3002, 5000 })
+                if (IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(endpoint => endpoint.Port == port))
+                    throw new InvalidOperationException($"端口 {port} 已被占用。请先关闭旧的 MusicParty 服务再启动，避免加载旧版页面。");
             var packaged = File.Exists(Path.Combine(root, "release.json"));
             var webDirectory = Path.Combine(root, packaged ? "web" : "music-party");
+            ApplyPendingWebBuild(webDirectory);
             var webPath = Path.Combine(webDirectory, ".next", "BUILD_ID");
             var backendDirectory = Path.Combine(root, packaged ? "backend" : "MusicParty");
+            if (!packaged) ApplyPendingBackendBuild(backendDirectory);
+            BackendBuildValidation.Validate(packaged ? backendDirectory : Path.Combine(backendDirectory, "bin", "Release", "net6.0"));
             var backendPath = packaged ? Path.Combine(backendDirectory, "MusicParty.exe")
                 : Path.Combine(backendDirectory, "bin", "Release", "net6.0", "MusicParty.dll");
             if (!File.Exists(webPath) || !File.Exists(backendPath))
                 throw new InvalidOperationException("项目构建文件不完整。请重新运行项目构建，或使用完整的 MusicParty 文件夹。");
-
-            foreach (var port in new[] { 3001, 3002, 5000 })
-                if (IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(endpoint => endpoint.Port == port))
-                    throw new InvalidOperationException($"端口 {port} 已被占用。请先关闭旧的 MusicParty 服务再启动，避免加载旧版页面。");
 
             SaveSettings();
             var node = packaged ? Path.Combine(root, "runtime", "node.exe") : "node.exe";
@@ -270,6 +291,9 @@ internal sealed class LauncherForm : Form
                 ["MusicApi__NeteaseCloudMusic__Enabled"] = "true",
                 ["MusicApi__NeteaseCloudMusic__ApiServerUrl"] = "http://127.0.0.1:3002",
                 ["MusicApi__NeteaseCloudMusic__Cookie"] = _cookie.Text,
+                ["RoomOwnerNeteaseUserId"] = await GetOwnerNeteaseUserIdAsync(_cookie.Text),
+                ["MusicFlowPath"] = ResolveMusicFlowPath(root, packaged),
+                ["MusicDownloadPath"] = @"E:\Music",
                 ["MusicApi__QQMusic__Enabled"] = "false",
                 ["MusicApi__Bilibili__Enabled"] = "false",
                 ["FrontEndUrl"] = "http://127.0.0.1:3001",
@@ -284,6 +308,11 @@ internal sealed class LauncherForm : Form
             SetStatus("运行中", Color.FromArgb(27, 121, 91));
             _stop.Enabled = true;
             AppendLog("服务已就绪。SakuraFrp 隧道目标为 127.0.0.1:5000。");
+            if (_localDesktop)
+            {
+                _tray?.Hide();
+                await OpenLocalAudioAsync();
+            }
         }
         catch (Exception ex)
         {
@@ -298,6 +327,144 @@ internal sealed class LauncherForm : Form
             _starting = false;
             _start.Enabled = true;
         }
+    }
+
+    private static string ResolveMusicFlowPath(string root, bool packaged)
+    {
+        var executable = packaged
+            ? Path.Combine(root, "MusicFlow", "MusicFlow.exe")
+            : Path.Combine(Directory.GetParent(root)!.FullName, "音乐整理器", "publish", "MusicFlow.exe");
+        return executable;
+    }
+
+    public void ShowDesktopWindow() => _tray?.Show();
+
+    private async Task OpenLocalAudioAsync()
+    {
+        if (_audioBusy) return;
+        _audioBusy = true;
+        _restartAudio.Enabled = false;
+        try
+        {
+            var helper = Path.Combine(AppContext.BaseDirectory, "BetterMusicParty.Audio.exe");
+            if (!File.Exists(helper)) throw new FileNotFoundException("本机音频助手文件缺失，请使用完整的本机版启动器目录。");
+            var info = new ProcessStartInfo(helper) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = AppContext.BaseDirectory };
+            info.ArgumentList.Add("--local-room");
+            using var process = Process.Start(info) ?? throw new InvalidOperationException("无法启动本地音频助手。");
+            // The helper opens the browser only after its listener is ready.
+            await Task.Delay(400);
+            AppendLog("已打开本机音频助手；它会打开网页自动配对，配对后缩到托盘。");
+        }
+        catch (Exception ex)
+        {
+            AppendLog("本机音频启动失败：" + ex.Message);
+            _tray?.Show();
+            MessageBox.Show(this, ex.Message, "房间服务已启动，音频助手未就绪", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            _audioBusy = false;
+            if (!IsDisposed) _restartAudio.Enabled = File.Exists(Path.Combine(AppContext.BaseDirectory, "BetterMusicParty.Audio.exe"));
+        }
+    }
+
+    private async Task RestartAudioAsync()
+    {
+        if (_audioBusy) return;
+        _audioBusy = true;
+        _restartAudio.Enabled = false;
+        _restartAudio.Text = "正在重启…";
+        try
+        {
+            var helper = Path.Combine(AppContext.BaseDirectory, "BetterMusicParty.Audio.exe");
+            await new AudioHelperRestart().RestartAsync(helper, AppendLog);
+            AppendLog("音频助手已重启；原网页会自动重连，配对和输出设置已保留。");
+        }
+        catch (Exception ex)
+        {
+            AppendLog("音频助手重启失败：" + ex.Message);
+            _tray?.Show();
+            MessageBox.Show(this, ex.Message, "音频助手重启失败", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            _audioBusy = false;
+            if (!IsDisposed)
+            {
+                _restartAudio.Text = "重启音频助手";
+                _restartAudio.Enabled = File.Exists(Path.Combine(AppContext.BaseDirectory, "BetterMusicParty.Audio.exe"));
+            }
+        }
+    }
+
+    private void ApplyPendingWebBuild(string webDirectory)
+    {
+        var marker = Path.Combine(webDirectory, "pending-audio-build.json");
+        if (!File.Exists(marker)) return;
+        var pending = Path.Combine(webDirectory, ".next-mpv");
+        var active = Path.Combine(webDirectory, ".next");
+        var buildId = JsonSerializer.Deserialize<PendingBuild>(File.ReadAllText(marker));
+        if (buildId is null || !File.Exists(Path.Combine(pending, "BUILD_ID")) ||
+            File.ReadAllText(Path.Combine(pending, "BUILD_ID")).Trim() != buildId.BuildId)
+            throw new InvalidOperationException("待安装的音频功能网页构建不完整，请重新构建。");
+        var backup = Path.Combine(webDirectory, ".next-before-mpv-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"));
+        if (Directory.Exists(active)) Directory.Move(active, backup);
+        var installed = false;
+        try
+        {
+            Directory.Move(pending, active);
+            installed = true;
+            File.Delete(marker);
+            AppendLog("已安装 mpv 音频输出网页更新。旧网页已保留备份。");
+        }
+        catch
+        {
+            if (installed && Directory.Exists(active) && !Directory.Exists(pending)) Directory.Move(active, pending);
+            if (!Directory.Exists(active) && Directory.Exists(backup)) Directory.Move(backup, active);
+            throw;
+        }
+    }
+
+    private sealed record PendingBuild(string BuildId);
+
+    private void ApplyPendingBackendBuild(string backendDirectory)
+    {
+        var marker = Path.Combine(backendDirectory, "pending-room-build.json");
+        if (!File.Exists(marker)) return;
+        var active = Path.Combine(backendDirectory, "bin", "Release", "net6.0");
+        var pending = active + "-room-update";
+        var assembly = Path.Combine(pending, "MusicParty.dll");
+        var expected = JsonSerializer.Deserialize<PendingBuild>(File.ReadAllText(marker));
+        if (expected is null || !File.Exists(assembly)
+            || !string.Equals(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(assembly))), expected.BuildId, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("待安装的房间更新不完整，请重新构建。");
+        BackendBuildValidation.Validate(pending);
+        var backup = active + "-before-room-" + DateTime.Now.ToString("yyyyMMdd-HHmmss");
+        if (Directory.Exists(active)) Directory.Move(active, backup);
+        var installed = false;
+        try
+        {
+            Directory.Move(pending, active);
+            installed = true;
+            File.Delete(marker);
+            AppendLog("已安装房间功能更新，旧版本已保留备份。");
+        }
+        catch
+        {
+            if (installed && Directory.Exists(active) && !Directory.Exists(pending)) Directory.Move(active, pending);
+            if (!Directory.Exists(active) && Directory.Exists(backup)) Directory.Move(backup, active);
+            throw;
+        }
+    }
+
+    private async Task<string> GetOwnerNeteaseUserIdAsync(string cookie)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "http://127.0.0.1:3002/user/account?timestamp=" + DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        request.Headers.TryAddWithoutValidation("Cookie", cookie);
+        using var response = await _http.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        using var json = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return json.RootElement.GetProperty("profile").GetProperty("userId").ToString();
     }
 
     private Process StartCommand(string workingDirectory, string fileName, string arguments,

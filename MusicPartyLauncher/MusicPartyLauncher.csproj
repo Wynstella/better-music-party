@@ -5,5 +5,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationIcon>../DesktopIntegration/server.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup><Compile Include="../DesktopIntegration/*.cs" Link="Desktop/%(Filename)%(Extension)" /></ItemGroup>
 </Project>

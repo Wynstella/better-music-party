@@ -120,6 +120,14 @@ BenchmarkDotNet.Artifacts/
 project.lock.json
 project.fragment.lock.json
 artifacts/
+.tmp-run/
+music-party/public/downloads/BetterMusicParty.Audio.exe
+music-party/public/downloads/SHA256SUMS.txt
+music-party/public/downloads/README.md
+music-party/pending-audio-build.json
+.playwright-cli/
+output/playwright/
+MP.lnk
 
 # ASP.NET Scaffolding
 ScaffoldingReadMe.txt

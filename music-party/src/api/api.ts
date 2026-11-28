@@ -46,8 +46,9 @@ export async function likeNeteaseSong(id: string): Promise<void> {
 }
 
 export class NeteaseLoginRequiredError extends Error {}
-async function visitorRequest<T>(path: string, method = 'GET', signal?: AbortSignal): Promise<T> {
-  const response = await fetch(`/api/NeteaseCloudMusic/${path}`, { method, signal });
+async function visitorRequest<T>(path: string, method = 'GET', signal?: AbortSignal, body?: string): Promise<T> {
+  const response = await fetch(`/api/NeteaseCloudMusic/${path}`, { method, signal, body,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) {
     if (result.requiresLogin) throw new NeteaseLoginRequiredError(result.message);
@@ -56,12 +57,20 @@ async function visitorRequest<T>(path: string, method = 'GET', signal?: AbortSig
   return result as T;
 }
 export const getNeteaseFavoriteStatus = (id: string, signal?: AbortSignal) => visitorRequest<{ liked: boolean }>(`like/${encodeURIComponent(id)}`, 'GET', signal);
+export const getNeteaseFavorites = (signal?: AbortSignal) => visitorRequest<{ ids: string[] }>('favorites', 'GET', signal);
 export const getArtistFollowStatus = (id: string, signal?: AbortSignal) => visitorRequest<{ followed: boolean }>(`artist/${encodeURIComponent(id)}/follow`, 'GET', signal);
 export const followNeteaseArtist = (id: string) => visitorRequest<{ followed: boolean }>(`artist/${encodeURIComponent(id)}/follow`, 'POST');
 
 export type AudioQuality = 'standard' | 'higher' | 'exhigh' | 'lossless' | 'hires';
 
 export interface SearchSong extends Music { album: string; duration: number; }
+export interface DailyRecommendations { date: string; songs: SearchSong[]; }
+export const getNeteaseDailyRecommendations = (signal?: AbortSignal) =>
+  visitorRequest<DailyRecommendations>('daily', 'GET', signal);
+export const getDownloadLibrary = (signal?: AbortSignal) => visitorRequest<{ ids: string[]; tracks: Pick<Music, 'name' | 'artists' | 'album'>[] }>('downloads', 'GET', signal);
+export const downloadNeteaseSongs = (ids: string[]) => visitorRequest<{ count: number; path: string }>('download', 'POST', undefined, JSON.stringify(ids));
+export const getDailyHistoryDates = (signal: AbortSignal) => visitorRequest<string[]>('daily/history', 'GET', signal);
+export const getDailyHistorySongs = (date: string, signal: AbortSignal) => visitorRequest<DailyRecommendations>(`daily/history/${encodeURIComponent(date)}`, 'GET', signal);
 export interface ArtistReference { id: string; name: string; }
 export interface ArtistDetail extends ArtistReference {
   coverUrl?: string; description: string; songCount: number; albumCount: number; songs: SearchSong[];
@@ -160,4 +169,5 @@ export interface Music {
   artistRefs?: ArtistReference[];
   albumId?: string;
   album?: string;
+  startAt?: string;
 }

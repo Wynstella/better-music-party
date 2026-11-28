@@ -1,0 +1,131 @@
+/* MusicParty's material tuning. Glasswork's original material is in vendor/. */
+.ambient-scene { position: fixed; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; background: #d3e1da; contain: strict; }
+.ambient-layer { position: absolute; inset: 0; overflow: hidden; }
+.ambient-fallback { position: absolute; inset: -12%; transform: rotate(var(--scene-rotation)); filter: blur(6px); background: radial-gradient(ellipse at 15% 25%, var(--scene-1), transparent 65%), radial-gradient(ellipse at 85% 75%, var(--scene-2), transparent 65%), radial-gradient(ellipse at 70% 10%, var(--scene-3), transparent 60%), var(--scene-4); }
+.ambient-mesh { position: absolute !important; inset: -24px; }
+.ambient-mesh canvas { display: block; width: 100%; height: 100%; }
+.ambient-incoming { animation: atmosphere-arrive 1200ms ease both; }
+@keyframes atmosphere-arrive { from { opacity: 0; } to { opacity: 1; } }
+.party-app { position: relative; z-index: 1; background: transparent; }
+.party-header { background: #ffffff30; border-bottom-color: #ffffff36; backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }
+.glass {
+  --u: 1px; --density: .32; --l-k: .68; --l-thin: .025; --l-dense: .11; --l-blur: 3;
+  --l-sat: 1.28; --l-bri: 1.015; --l-catch: .28; --l-bevel: .32; --l-shadow: .78;
+  --d-k: .72; --d-thin: .1; --d-dense: .22; --d-blur: 3;
+  --d-sat: 1.22; --d-bri: .88; --d-catch: .24; --d-bevel: .3; --d-shadow: .86;
+  --floor: .075; --radius: 24;
+  border: 1px solid transparent;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 11%), 0 10px 28px rgb(22 39 47 / 8%);
+}
+.surface.glass, .immersive-player.glass, .chakra-modal__content.glass {
+  background: color-mix(in srgb, white calc(var(--tint-a) * 100%), transparent);
+  backdrop-filter: var(--filter) var(--glass-lens,);
+  -webkit-backdrop-filter: var(--filter) var(--glass-lens,);
+}
+.immersive-player.glass { --radius: 28; --floor: .1; }
+.immersive-player .album-backdrop, .immersive-player .player-scrim { display: none; }
+.members-panel.glass { --floor: .09; }
+.social-panel.glass { --floor: .11; --l-blur: 5; }
+.discovery-panel.glass { --floor: .13; --l-blur: 5; }
+.chakra-modal__content.glass {
+  --floor: .2; --l-blur: 10; --l-sat: 1.08; --radius: 20;
+  color: #202c36;
+}
+.catalog-modal.glass { --radius: 24; }
+.chakra-modal__overlay.chakra-modal__overlay { background: #18273626; backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px); }
+.chakra-modal__content.glass[role="dialog"][aria-modal="true"] { border-color: rgb(72 93 99 / 8%); }
+.catalog-hero { background: linear-gradient(120deg, #ffffff24, #ffffff12); border: 1px solid #ffffff52; }
+.segmented-tabs { background: #ffffff32; border: 1px solid #ffffff68; }
+.segmented-tabs .chakra-tabs__tab[aria-selected=true] { background: #ffffffa8; }
+.chat-bubble:not(.chat-own) { background: #ffffff59; border: 1px solid #ffffff70; }
+.glass input, .glass textarea, .glass .chakra-select { background-color: #ffffff66; border-color: #ffffff82; }
+.glass input::placeholder, .glass textarea::placeholder { color: #566976; opacity: 1; }
+.glass .song-row { border-bottom-color: #80969b29; }
+.glass .song-row:hover, .glass .catalog-album:hover { background: #ffffff30; }
+.room-activity, .chat-system, .empty-state, .page-footnote { color: #344753; }
+.glass { --chakra-colors-gray-500: #344753; --chakra-colors-gray-600: #283b45; }
+.lyric-line { color: #283b45; opacity: 1; }
+.lyric-active { color: var(--player-color); opacity: 1; }
+.now-playing-badge { color: var(--player-color); background: #ffffff50; border-color: #ffffff82; }
+.enqueuer-tag { background: #ffffff38; color: #344753; }
+.session-tag { background: #ffffff38; border-color: #ffffff70; }
+.count-badge { background: #ffffff72; }
+.player-actions .chakra-select { background: #ffffff66; }
+.glass .player-controls { border-top-color: #ffffff38; }
+.glass .main-play-button { box-shadow: 0 6px 22px var(--player-tint), inset 0 1px #ffffff33; }
+/* Keep the rim and foreground sharp. Only the backdrop is blurred. */
+.ambient-layer::after {
+  content: ''; position: absolute; inset: -12%; pointer-events: none;
+  background: radial-gradient(ellipse 95% 65% at 2% 0%, transparent 74%, color-mix(in srgb, var(--scene-4) 26%, transparent) 90%, transparent 98%),
+    radial-gradient(ellipse 95% 65% at 2% 0%, transparent 89%, #ffffff16 89.25%, transparent 89.55%, transparent 91%, #ffffff0d 91.25%, transparent 91.55%);
+  transform: rotate(calc(var(--scene-rotation) * .12));
+}
+.immersive-player { --player-color: var(--cover-ink, var(--accent)); }
+:is(.surface, .immersive-player, .daily-playlist).glass {
+  --l-blur: 4; --d-blur: 4; --l-sat: 1.28; --l-bri: 1.015;
+  background: color-mix(in srgb, rgb(var(--theme-rgb)) 7%, transparent);
+}
+.daily-playlist.glass { --radius: 14; }
+html[data-theme=dark] { color-scheme: dark; background: #101520; }
+html[data-theme=dark] body {
+  --accent: color-mix(in srgb, rgb(var(--theme-rgb)) 33%, white);
+  --accent-strong: color-mix(in srgb, rgb(var(--theme-rgb)) 20%, white);
+  --accent-soft: color-mix(in srgb, rgb(var(--theme-rgb)) 32%, #19222f);
+  --accent-line: color-mix(in srgb, rgb(var(--theme-rgb)) 46%, #29364a);
+  --surface: #232c3b; --surface-muted: #293547; --line: #7f93a445;
+  --chakra-colors-gray-500: #c9cfdd; --chakra-colors-gray-600: #d9e0eb;
+  background: #101520; color: #f5f7fb;
+}
+html[data-theme=dark] .ambient-scene { background: #101520; }
+html[data-theme=dark] .party-header { background: #10182470; border-color: #ffffff30; }
+html[data-theme=dark] .glass {
+  color: #f5f7fb; --chakra-colors-gray-500: #c9cfdd; --chakra-colors-gray-600: #d9e0eb;
+  border-color: transparent;
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 7%), 0 12px 32px rgb(0 0 0 / 20%);
+}
+html[data-theme=dark] :is(.surface, .immersive-player, .daily-playlist).glass { background: rgb(8 17 31 / 8%); }
+html[data-theme=dark] .chakra-modal__content.glass { background: #121b2bba; }
+html[data-theme=dark] .immersive-player { --player-color: color-mix(in srgb, rgb(var(--player-glow)) 22%, white); }
+html[data-theme=dark] :is(.room-activity, .chat-system, .empty-state, .page-footnote, .lyric-line, .enqueuer-tag) { color: #d4dbe7; }
+html[data-theme=dark] .lyric-active { color: var(--player-color); }
+html[data-theme=dark] :is(.glass input, .glass textarea, .glass .chakra-select, .segmented-tabs, .chat-bubble:not(.chat-own), .enqueuer-tag, .session-tag, .now-playing-badge, .count-badge) { background-color: #16223377; border-color: #ffffff40; }
+html[data-theme=dark] .segmented-tabs .chakra-tabs__tab[aria-selected=true] { background: #ffffff20; }
+html[data-theme=dark] :is(.glass input, .glass textarea)::placeholder { color: #b4c0cf; }
+html[data-theme=dark] :is(.main-play-button.chakra-button, .chat-own, .brand-mark) { color: #131b27; }
+html[data-theme=dark] .glass .player-controls { border-color: #ffffff36; }
+html[data-theme=dark] select option { color: #f5f7fb; background: #202a38; }
+html[data-theme=dark] .chakra-drawer__content { background: #192231; }
+/* Browsers without SVG backdrop filters keep the same readable frosted material. */
+[data-glass-refraction="frosted"] .glass { --floor: .09; }
+[data-glass-refraction="frosted"] .discovery-panel.glass { --floor: .18; }
+[data-glass-refraction="frosted"] .chakra-modal__content.glass { --floor: .27; }
+@supports not (backdrop-filter: blur(1px)) {
+  .glass { background: #f7f8f4f5 !important; }
+}
+@media (max-width: 767px) {
+  .immersive-player.glass { --radius: 22; --floor: .09; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ambient-incoming { animation: none; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  .surface.glass, .immersive-player.glass, .chakra-modal__content.glass {
+    background: #f7f8f5; backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+}
+@media (forced-colors: active) {
+  .ambient-scene { display: none; }
+  .surface.glass, .immersive-player.glass, .chakra-modal__content.glass {
+    background: Canvas; color: CanvasText; border-color: CanvasText; backdrop-filter: none; -webkit-backdrop-filter: none;
+  }
+}
+
+@supports not (backdrop-filter: blur(1px)) {
+  html[data-theme=dark] .glass { background: #1c2634 !important; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  html[data-theme] :is(.surface, .immersive-player, .chakra-modal__content).glass { background: var(--surface); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
+@media (forced-colors: active) {
+  html[data-theme] :is(.surface, .immersive-player, .chakra-modal__content).glass { background: Canvas; color: CanvasText; border-color: CanvasText; }
+}

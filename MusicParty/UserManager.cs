@@ -48,7 +48,9 @@ public class UserManager
         _accessor.HttpContext!.User = user;
         await _accessor.HttpContext!.SignInAsync("Cookies", user, new AuthenticationProperties()
         {
-            ExpiresUtc = DateTimeOffset.MaxValue
+            IsPersistent = true,
+            AllowRefresh = true,
+            ExpiresUtc = DateTimeOffset.UtcNow.AddYears(10)
         });
         CreateUser(id, id);
     }

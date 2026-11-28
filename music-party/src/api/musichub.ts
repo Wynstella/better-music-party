@@ -3,6 +3,7 @@ import { Music as MusicMetadata } from './api';
 export class Connection {
   private _conn: sr.HubConnection;
   private _queueRevision = -1;
+  private _historyRevision = -1;
   constructor(
     url: string,
     setNowPlaying: (
@@ -23,7 +24,10 @@ export class Connection {
     playbackPosition: (songId: string, seconds: number) => void,
     connectionState: (connected: boolean) => void,
     playbackStopped: () => void,
-    queueChanged: (queue: MusicOrderAction[]) => void
+    queueChanged: (queue: MusicOrderAction[]) => void,
+    historyChanged: (history: PlayedSong[]) => void,
+    roomPlaybackState: (paused: boolean, position: number, playbackId?: string) => void,
+    roomOwnerChanged: (isOwner: boolean) => void
   ) {
     // HTTP tunnels such as SakuraFrp may not pass WebSocket upgrade requests.
     // Long Polling keeps the room usable through those tunnels as well.
@@ -32,6 +36,16 @@ export class Connection {
       .withAutomaticReconnect([0, 2000, 5000, 10000])
       .build();
     this._conn.on("SetNowPlaying", setNowPlaying);
+    this._conn.on('RoomPlaybackState', roomPlaybackState);
+    this._conn.on('RoomOwnerChanged', roomOwnerChanged);
+    this.refreshRoomPermissions = async () => roomOwnerChanged(await this._conn.invoke<boolean>('GetRoomPermissions'));
+    const applyHistory = (state: PlaybackHistoryState) => {
+      if (state.revision < this._historyRevision) return;
+      this._historyRevision = state.revision;
+      historyChanged(state.entries);
+    };
+    this._conn.on('PlaybackHistoryChanged', applyHistory);
+    this.syncPlaybackHistory = async () => applyHistory(await this._conn.invoke('GetPlaybackHistory'));
     this._conn.on('QueueChanged', (state: QueueState) => {
       if (state.revision <= this._queueRevision) return;
       this._queueRevision = state.revision;
@@ -58,18 +72,27 @@ export class Connection {
     this._conn.onreconnecting(() => connectionState(false));
     this._conn.onreconnected(() => {
       this._queueRevision = -1;
+      this._historyRevision = -1;
       connectionState(true);
       void this.requestSetNowPlaying().catch(() => undefined);
       void this.syncQueue().catch(() => undefined);
       void this.syncRoomEvents().catch(() => undefined);
+      void this.syncPlaybackHistory().catch(() => undefined);
+      void this.refreshRoomPermissions().catch(() => undefined);
     });
     this._conn.onclose(() => connectionState(false));
   }
   public syncQueue: () => Promise<void>;
   public syncRoomEvents: () => Promise<void>;
+  public syncPlaybackHistory: () => Promise<void>;
+  public refreshRoomPermissions: () => Promise<void>;
+  public async toggleRoomPlayback(): Promise<{ paused: boolean; position: number }> {
+    return await this._conn.invoke('ToggleRoomPlayback');
+  }
   public async start(): Promise<any> {
     if (this._conn.state === sr.HubConnectionState.Disconnected) {
       await this._conn.start();
+      await this.refreshRoomPermissions();
       console.log("music hub: " + this._conn.state);
     }
   }
@@ -100,7 +123,11 @@ export class Connection {
   public async rename(newName: string): Promise<void> {
     await this._conn.invoke("Rename", newName);
   }
-  public async getOnlineUsers(): Promise<{ id: string; name: string }[]> {
+  public async reportListening(playbackId: string | null, position: number): Promise<void> {
+    if (this._conn.state === sr.HubConnectionState.Connected)
+      await this._conn.send('ReportListening', playbackId, position);
+  }
+  public async getOnlineUsers(): Promise<RoomMember[]> {
     return await this._conn.invoke("GetOnlineUsers");
   }
   public async chatSay(content: string): Promise<void> {
@@ -111,12 +138,18 @@ export interface Music extends MusicMetadata {
   playbackId?: string;
   url: string;
   lyrics?: string;
+  wordLyrics?: string;
+  translatedLyrics?: string;
   serviceName?: string;
   length?: number;
 }
 export interface QueueState { revision: number; entries: MusicOrderAction[]; }
+export interface PlayedSong { playbackId: string; music: MusicMetadata; serviceName: string; enqueuerName: string; playedAt: string; }
+export interface PlaybackHistoryState { revision: number; entries: PlayedSong[]; }
+export type RoomMember = { id: string; name: string; listeningSeconds?: number };
+
 export interface RoomEvent {
-  id: string; sequence: number; kind: 'chat' | 'join' | 'like' | 'favorite';
+  id: string; sequence: number; kind: 'chat' | 'join' | 'like' | 'favorite' | 'order';
   userId: string; name: string; sentAt: string; content?: string; songId?: string; songName?: string;
 }
 

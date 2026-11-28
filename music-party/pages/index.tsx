@@ -1,18 +1,21 @@
 import Head from 'next/head';
 import React, { useEffect, useRef, useState } from 'react';
-import { Avatar, Box, Button, Drawer, DrawerBody, DrawerCloseButton, DrawerContent, DrawerHeader, DrawerOverlay, Flex, Heading, IconButton, Input, Stack, Tab, TabList, TabPanel, TabPanels, Tabs, Text, useToast } from '@chakra-ui/react';
+import { Avatar, AvatarGroup, Box, Button, Drawer, DrawerBody, DrawerCloseButton, DrawerContent, DrawerHeader, DrawerOverlay, Flex, Heading, IconButton, Input, Stack, Tab, TabList, TabPanel, TabPanels, Tabs, Text, useToast } from '@chakra-ui/react';
 import { ChatIcon, SettingsIcon } from '@chakra-ui/icons';
-import { Connection, Music, MusicOrderAction } from '../src/api/musichub';
+import { Connection, Music, MusicOrderAction, PlayedSong, RoomMember } from '../src/api/musichub';
 import { MusicPlayer } from '../src/components/musicplayer';
-import { getMusicApis, getNeteaseVisitorLoginStatus, getProfile, likeNeteaseSong } from '../src/api/api';
+import { getMusicApis, getNeteaseVisitorLoginStatus, getProfile } from '../src/api/api';
+import { SongFavoritesProvider } from '../src/components/songfavorites';
 import { NeteaseBinder } from '../src/components/neteasebinder';
 import { QQMusicBinder } from '../src/components/qqmusicbinder';
 import { BilibiliBinder } from '../src/components/bilibilibinder';
 import { MyPlaylist } from '../src/components/myplaylist';
 import { MusicSelector } from '../src/components/musicselector';
-import { ChatMessage, Members, RoomSocial } from '../src/components/roompanels';
+import { ChatMessage, listeningDuration, Members, RoomSocial } from '../src/components/roompanels';
 import { CatalogBrowser } from '../src/components/catalogbrowser';
 import { CatalogTarget } from '../src/components/songrows';
+import { ThemeSettings } from '../src/theme';
+import { DownloadAccessProvider } from '../src/components/downloadaccess';
 
 export default function Home() {
   const [src, setSrc] = useState('');
@@ -20,9 +23,10 @@ export default function Home() {
   const [syncVersion, setSyncVersion] = useState(0);
   const [nowPlaying, setNowPlaying] = useState<{ music: Music; enqueuer: string }>();
   const [queue, setQueue] = useState<MusicOrderAction[]>([]);
+  const [history, setHistory] = useState<PlayedSong[]>([]);
   const [user, setUser] = useState({ id: '', name: '' });
   const [newName, setNewName] = useState('');
-  const [onlineUsers, setOnlineUsers] = useState<{ id: string; name: string }[]>([]);
+  const [onlineUsers, setOnlineUsers] = useState<RoomMember[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -31,6 +35,8 @@ export default function Home() {
   const [likeCount, setLikeCount] = useState(0);
   const [hasLiked, setHasLiked] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [isRoomOwner, setIsRoomOwner] = useState(false);
+  const [roomPaused, setRoomPaused] = useState(false);
   const [panel, setPanel] = useState<'settings' | 'members' | 'social' | null>(null);
   const [songsOpen, setSongsOpen] = useState(true);
   const [catalog, setCatalog] = useState<CatalogTarget>();
@@ -61,7 +67,7 @@ export default function Home() {
       clearPlayback,
       (id, name) => setOnlineUsers(current => [...current.filter(item => item.id !== id), { id, name }]),
       id => setOnlineUsers(current => current.filter(item => item.id !== id)),
-      (id, name) => setOnlineUsers(current => current.map(item => item.id === id ? { id, name } : item)),
+      (id, name) => setOnlineUsers(current => current.map(item => item.id === id ? { ...item, name } : item)),
       events => setMessages(current => {
         const entries = new Map(current.map(entry => [entry.id, entry]));
         events.forEach(entry => entries.set(entry.id, entry));
@@ -77,19 +83,52 @@ export default function Home() {
       (songId, seconds) => { if (songId === currentSongId.current) { setPlaytime(seconds); setSyncVersion(value => value + 1); } },
       setConnected,
       clearPlayback,
-      setQueue
+      setQueue,
+      setHistory,
+      (paused, position, playbackId) => {
+        setRoomPaused(paused);
+        if (playbackId && playbackId === currentPlaybackId.current) {
+          setPlaytime(position);
+          setSyncVersion(value => value + 1);
+        }
+      },
+      setIsRoomOwner
     );
     conn.current = connection;
     connection.start().then(async () => {
       setConnected(true);
       await connection.syncQueue();
       await connection.syncRoomEvents();
-      setOnlineUsers(await connection.getOnlineUsers());
+      await connection.syncPlaybackHistory();
     }).catch(() => toast({ title: '连接房间失败，请刷新重试', status: 'error' }));
     getProfile().then(profile => { userIdRef.current = profile.id; setUser(profile); }).catch(() => toast({ title: '访客信息加载失败', status: 'error' }));
     getMusicApis().then(setApis).catch(() => setApis([]));
     getNeteaseVisitorLoginStatus().then(result => setHasNeteaseLogin(result.authenticated)).catch(() => setHasNeteaseLogin(false));
   }, [toast]);
+
+  useEffect(() => {
+    if (!connected) return;
+    let cancelled = false;
+    let pending = false;
+    const refresh = async () => {
+      if (pending || !conn.current || document.hidden) return;
+      pending = true;
+      try {
+        const members = await conn.current.getOnlineUsers();
+        if (!cancelled) setOnlineUsers(members);
+        await conn.current.refreshRoomPermissions();
+      } catch { /* Keep the last roster during a reconnect. */ }
+      finally { pending = false; }
+    };
+    void refresh();
+    const timer = window.setInterval(refresh, 10000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => { cancelled = true; window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
+  }, [connected]);
+
+  useEffect(() => {
+    if (connected) void conn.current?.refreshRoomPermissions().catch(() => setIsRoomOwner(false));
+  }, [connected, hasNeteaseLogin]);
 
   useEffect(() => {
     const sync = () => { if (!document.hidden) void conn.current?.requestSetNowPlaying().catch(() => undefined); };
@@ -120,30 +159,38 @@ export default function Home() {
     return await conn.current.removeQueuedSong(id);
   };
   const members = <Members users={onlineUsers} current={nowPlaying?.music} invite={() => void invite()} />;
-  const social = <RoomSocial messages={messages} userId={user.id} draft={draft} onDraft={setDraft} send={() => void send()} sending={sending} queue={queue} current={nowPlaying?.music} top={top} remove={remove} />;
+  const embeddedSocial = <RoomSocial messages={messages} userId={user.id} draft={draft} onDraft={setDraft} send={() => void send()} sending={sending} queue={queue} current={nowPlaying?.music} top={top} remove={remove} history={history} onOpen={target => { setPanel(null); setCatalog(target); }} embedded />;
 
-  return <Box className="party-app">
+  return <SongFavoritesProvider authenticated={hasNeteaseLogin} onLogin={() => { setCatalog(undefined); setPanel('settings'); }}><DownloadAccessProvider owner={isRoomOwner}><Box className="party-app">
     <Head><title>Better Music Party · 更好的一起听</title><meta name="description" content="Better Music Party 更好的一起听：搜索网易云歌曲，与朋友同步听歌、聊天和分享好音乐。" /><meta name="referrer" content="no-referrer" /><link rel="icon" href="/favicon.ico" /></Head>
     <header className="party-header">
       <Flex className="header-inner" justify="space-between" align="center" gap={3}>
         <Flex align="center" gap={3}><Box className="brand-mark" aria-hidden="true">♫</Box><Box><Heading fontSize="22px" letterSpacing=".06em">音趴</Heading><Text fontSize="10px" letterSpacing=".12em" color="gray.500">BETTER MUSIC PARTY</Text></Box></Flex>
-        <Flex className="room-pill" align="center" gap={2} display={{ base: 'none', md: 'flex' }}><Box className="status-dot" bg={connected ? '#00c48c' : '#ffaa50'} /><Text fontSize="sm">我们的音乐客厅</Text><Text fontSize="xs" color="gray.500">/ {connected ? '实时同步' : '连接中'}</Text></Flex>
         <Flex align="center" gap={2}>
-          <Button size="sm" variant="ghost" display={{ base: 'inline-flex', xl: 'none' }} onClick={() => setPanel('members')}>成员 {onlineUsers.length}</Button>
+          <Button size="sm" variant="ghost" className="header-members" onClick={() => setPanel('members')} aria-label={`一起听的人，${onlineUsers.length} 人在线`}>
+            <AvatarGroup size="xs" max={3} display={{ base: 'none', sm: 'flex' }} mr={2}>
+              {onlineUsers.map(member => <Avatar key={member.id} name={member.name} bg="var(--accent-soft)" color="var(--accent-strong)" />)}
+            </AvatarGroup><Box className="status-dot" bg={connected ? '#00b987' : '#e6a144'} mr={2} /><Text fontSize="xs">一起听 · {onlineUsers.length}</Text>
+          </Button>
           <IconButton variant="ghost" aria-label="打开聊天和队列" display={{ base: 'inline-flex', lg: 'none' }} icon={<ChatIcon />} onClick={() => setPanel('social')} />
           <IconButton variant="ghost" aria-label="账号与设置" icon={<SettingsIcon />} onClick={() => setPanel('settings')} />
-          <Avatar as="button" size="sm" name={user.name || '访客'} bg="#dfeee9" color="teal.800" onClick={() => setPanel('settings')} aria-label="我的账号" />
+          <Avatar as="button" size="sm" name={user.name || '访客'} bg="var(--accent-soft)" color="teal.800" onClick={() => setPanel('settings')} aria-label="我的账号" />
         </Flex>
       </Flex>
     </header>
     <main className="party-layout">
-      <aside className="members-panel surface">{members}</aside>
       <Stack className="music-main" spacing={5} minW={0}>
         <Flex justify="space-between" align="center" px={1}><Box><Text className="eyebrow">GOOD MUSIC, GOOD COMPANY</Text><Heading fontSize={{ base: '24px', md: '28px' }} mt={1}>把此刻，交给音乐</Heading></Box><Text className="session-tag">LIVE ROOM</Text></Flex>
         <MusicPlayer src={src} playtime={playtime} syncVersion={syncVersion} music={nowPlaying?.music} enqueuer={nowPlaying?.enqueuer}
+          reportListening={(id, position) => { void conn.current?.reportListening(id, position).catch(() => undefined); }}
+          isRoomOwner={isRoomOwner} roomPaused={roomPaused}
+          toggleRoomPlayback={async () => {
+            if (!conn.current || !isRoomOwner) return;
+            try { await conn.current.toggleRoomPlayback(); }
+            catch { toast({ title: '全房间播放控制失败', status: 'error' }); }
+          }}
           onOpen={setCatalog}
           canFavorite={hasNeteaseLogin} onLogin={() => setPanel('settings')}
-          onFavorite={() => nowPlaying ? likeNeteaseSong(nowPlaying.music.id) : Promise.reject(new Error('当前没有歌曲'))}
           likeCount={likeCount} hasLiked={hasLiked} onLike={async () => {
             if (!conn.current || !nowPlaying) return;
             const playbackId = nowPlaying.music.playbackId ?? nowPlaying.music.id;
@@ -159,21 +206,23 @@ export default function Home() {
             <Tabs variant="soft-rounded" colorScheme="teal" isLazy lazyBehavior="keepMounted">
               <TabList gap={2} mb={5}><Tab fontSize="sm">搜索歌曲</Tab><Tab fontSize="sm">我的歌单</Tab></TabList>
               <TabPanels><TabPanel p={0}><MusicSelector enabled={apis.includes('NeteaseCloudMusic')} enqueue={id => enqueue(id, 'NeteaseCloudMusic')} onOpen={setCatalog} /></TabPanel>
-                <TabPanel p={0}><MyPlaylist apis={apis} enqueue={(id, apiName) => {
-                  void enqueue(id, apiName).then(() => toast({ title: '已加入待播队列', status: 'success', duration: 2000 })).catch(() => toast({ title: '点歌失败，请重试', status: 'error' }));
-                }} /></TabPanel></TabPanels>
+              <TabPanel p={0}><MyPlaylist apis={apis} onOpen={setCatalog} enqueue={enqueue} onLogin={() => setPanel('settings')} /></TabPanel></TabPanels>
             </Tabs>
           </Box>
         </section>
-        <Text className="page-footnote">更好的一起听 · beta1.0</Text>
+        <Text className="page-footnote">更好的一起听 · beta2.0</Text>
       </Stack>
-      <aside className="social-panel surface">{social}</aside>
+      <aside className="room-sidebar">
+        <section className="members-panel surface" aria-label="在线成员"><Members users={onlineUsers} current={nowPlaying?.music} invite={() => void invite()} compact /></section>
+        <section className="social-panel surface" aria-label="聊天、待播和已播歌曲">{embeddedSocial}</section>
+      </aside>
     </main>
     <Drawer isOpen={panel !== null} placement="right" onClose={() => setPanel(null)} size="sm">
       <DrawerOverlay backdropFilter="blur(5px)" /><DrawerContent><DrawerCloseButton /><DrawerHeader>{panel === 'settings' ? '账号与设置' : panel === 'members' ? '一起听的人' : '房间动态'}</DrawerHeader>
-        <DrawerBody pb={8}>
-          {panel === 'members' ? members : panel === 'social' ? social : <Stack spacing={7}>
-            <Flex align="center" gap={3}><Avatar name={user.name} bg="#dfeee9" color="teal.800" /><Box><Text fontWeight="700">{user.name || '访客'}</Text><Text color="gray.500" fontSize="sm">这是你在房间里的名字</Text></Box></Flex>
+        <DrawerBody pb={panel === 'social' ? 3 : 8} className={panel === 'social' ? 'social-drawer-body' : undefined}>
+          {panel === 'members' ? members : panel === 'social' ? embeddedSocial : <Stack spacing={7}>
+            <Flex align="center" gap={3}><Avatar name={user.name} bg="#dfeee9" color="teal.800" /><Box><Text fontWeight="700">{user.name || '访客'}</Text><Text color="gray.500" fontSize="sm">累计听歌 {listeningDuration(onlineUsers.find(member => member.id === user.id)?.listeningSeconds)}</Text></Box></Flex>
+            <ThemeSettings />
             <Box><Text fontWeight="600" mb={3}>修改昵称</Text><form onSubmit={async e => {
               e.preventDefault(); if (!newName.trim() || !conn.current) return;
               try { await conn.current.rename(newName.trim()); setUser(await getProfile()); setNewName(''); toast({ title: '昵称已更新', status: 'success' }); }
@@ -189,5 +238,5 @@ export default function Home() {
     </Drawer>
     <CatalogBrowser target={catalog} onClose={() => setCatalog(undefined)} enqueue={id => enqueue(id, 'NeteaseCloudMusic')}
       authenticated={hasNeteaseLogin} onLogin={() => { setCatalog(undefined); setPanel('settings'); }} />
-  </Box>;
+  </Box></DownloadAccessProvider></SongFavoritesProvider>;
 }

@@ -11,10 +11,16 @@ import { useEffect, useState } from "react";
 import * as api from "../api/api";
 import { toastError } from "../utils/toast";
 import { Playlist } from "./playlist";
+import { OpenCatalog } from "./songrows";
+import { DailyPlaylist } from "./dailyplaylist";
+
+import { HistoryPlaylist } from './historyplaylist';
 
 export const MyPlaylist = (props: {
   apis: string[];
-  enqueue: (id: string, apiName: string) => void;
+  enqueue: (id: string, apiName: string) => Promise<void>;
+  onOpen: OpenCatalog;
+  onLogin: () => void;
 }) => {
   const [canshow, setCanshow] = useState(false);
   const [playlists, setPlaylists] = useState<api.Playlist[]>([]);
@@ -62,6 +68,10 @@ export const MyPlaylist = (props: {
 
   return (
     <Stack>
+      {props.apis.includes('NeteaseCloudMusic') && <Accordion allowToggle allowMultiple={false} reduceMotion mb={3}>
+        <DailyPlaylist enqueue={id => props.enqueue(id, 'NeteaseCloudMusic')} onOpen={props.onOpen} onLogin={props.onLogin} />
+        <HistoryPlaylist enqueue={id => props.enqueue(id, 'NeteaseCloudMusic')} onOpen={props.onOpen} onLogin={props.onLogin} />
+      </Accordion>}
       {canshow ? (
         needBind ? (
           <Text>
@@ -92,6 +102,7 @@ export const MyPlaylist = (props: {
                   name={p.name}
                   apiName={apiName}
                   enqueue={props.enqueue}
+                  onOpen={props.onOpen}
                 />
               ))}
             </Accordion>

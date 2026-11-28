@@ -36,6 +36,7 @@ if (bool.Parse(builder.Configuration["MusicApi:NeteaseCloudMusic:Enabled"]))
         builder.Configuration["MusicApi:NeteaseCloudMusic:Password"]
     );
     api.Login();
+    builder.Configuration["RoomOwnerNeteaseUserId"] = api.GetOwnerNeteaseUserId();
     musicApiList.Add(api);
 }
 
@@ -65,10 +66,17 @@ if (musicApiList.Count == 0)
 builder.Services.AddSingleton<IEnumerable<IMusicApi>>(musicApiList);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<UserManager>();
-builder.Services.AddAuthentication("Cookies").AddCookie("Cookies");
+builder.Services.AddAuthentication("Cookies").AddCookie("Cookies", options =>
+{
+    options.ExpireTimeSpan = TimeSpan.FromDays(3650);
+    options.SlidingExpiration = true;
+});
 builder.Services.AddProxies();
 builder.Services.AddSingleton<MusicBroadcaster>();
 builder.Services.AddSingleton<RoomTimeline>();
+builder.Services.AddSingleton<ListeningTotals>();
+builder.Services.AddSingleton(_ => new DownloadLibrary(dataPath));
+builder.Services.AddHostedService<RoomMaintenance>();
 
 var app = builder.Build();
 

@@ -1,6 +1,6 @@
 # Better Music Party · 更好的一起听
 
-**beta1.0** · 和朋友在同一段旋律里相遇。
+**beta2.0** · 和朋友在同一段旋律里相遇。
 
 基于 [EveElseIf/MusicParty](https://github.com/EveElseIf/MusicParty) 改进的多人同步听歌项目。房主在 Windows 上运行音乐房间，朋友通过浏览器加入，一起点歌、聊天、点赞。
 
@@ -9,6 +9,7 @@
 - **一起听**：统一播放进度，浏览搜索、歌单、歌手和专辑时持续播放，断线后重新同步。
 - **搜索点歌**：网易云搜索、歌手热门歌曲、最近专辑、专辑内点歌；列表滚动加载，待播支持置顶和删除。
 - **播放器**：封面、实时歌词、沉浸视图和进度同步。音质由每个人独立选择，默认请求无损，实际音质取决于账号和歌曲权限。
+- **本地音频输出**：网页可连接 Windows 音频助手，用 mpv 选择 USB DAC、WASAPI 独占/共享和个人音量；缺少 mpv 时自动下载并校验便携版。[使用与构建说明](docs/audio-output.md)。
 - **个人账号**：访客扫码登录自己的网易云后，可以收藏当前歌曲、关注歌手、读取歌单。公开账号绑定仅用于浏览歌单。
 - **互动**：拇指点赞、红色实心收藏心形；聊天区用小字号同步显示加入、为具体歌曲点赞和加红心的动态。
 - **启动器**：启动和停止本机服务、加密保存房主 Cookie、打开 SakuraFrp、复制邀请链接。
@@ -16,9 +17,9 @@
 
 ## 下载并运行（Windows x64）
 
-在本仓库 **Releases → beta1.0** 下载 `better-music-party-beta1.0-windows-x64.zip`，完整解压。
+在本仓库 [**Releases → beta2.0**](https://github.com/Wynstella/better-music-party/releases/tag/beta2.0) 下载 `better-music-party-beta2.0-windows-x64.zip`，完整解压。
 
-1. 双击 `BetterMusicParty.exe`，保留旁边的 `backend`、`web`、`netease` 和 `runtime` 文件夹。
+1. 双击 `BetterMusicParty.exe`，保留旁边的 `backend`、`web`、`netease`、`runtime` 和 `MusicFlow` 文件夹。
 2. 首次运行在启动器内输入房主网易云 Cookie，点击「启动音乐房间」。有效期间无需反复输入。
 3. 浏览器打开 [http://127.0.0.1:5000](http://127.0.0.1:5000)。首次听歌可能需要点击播放。
 4. 访客可在「账号与设置」中修改昵称、扫码登录各自的网易云账号。
@@ -73,6 +74,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1
 | `music-party` | Next.js / React / Chakra UI 前端 |
 | `MusicParty` | ASP.NET Core API、SignalR、队列和聊天动态 |
 | `MusicPartyLauncher` | Windows 启动器 |
+| `MusicParty.Audio` | 访客本地音频助手、mpv 安装和 WASAPI 输出 |
 | `NeteaseCloudMusicApi` | 网易云适配层 |
 | `MusicApiContract` | 音乐接口和数据模型 |
 | `QQMusicApi`、`BilibiliApi` | 原项目保留的适配器，启动器默认关闭 |

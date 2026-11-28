@@ -1,0 +1,36 @@
+/* Preview only: native MusicParty UI plus Glasswork's real SVG rim refraction. */
+.glasswork-preview { --u: 1px; --l-thin: .12; --l-dense: .3; --l-blur: 2; --l-sat: 1.25; --l-bri: 1.04; --density: .4; }
+.glasswork-preview body { background: #e8e6df; }
+.glasswork-preview .party-app { background: url('/glasswork-preview/scene.svg') center top / 100% auto repeat-y; background-attachment: fixed; }
+.glasswork-preview .party-header { background: #ffffff23; border-bottom: 1px solid #ffffff90; backdrop-filter: blur(10px) saturate(1.2); }
+.glasswork-preview .glass { border: 1px solid #ffffff8c; }
+.glasswork-preview .surface.glass, .glasswork-preview .immersive-player.glass {
+  background: color-mix(in srgb, white calc(var(--tint-a) * 100%), transparent);
+  backdrop-filter: var(--filter) var(--glass-lens,);
+  -webkit-backdrop-filter: var(--filter) var(--glass-lens,);
+}
+.glasswork-preview .immersive-player { --density: .6; --l-thin: .15; --l-dense: .38; --l-blur: 3; }
+.glasswork-preview .immersive-player::before, .glasswork-preview .surface::before { content: none; }
+.glasswork-preview .album-backdrop, .glasswork-preview .player-scrim { display: none; }
+.glasswork-preview .album-art { width: min(90%, 370px); box-shadow: 0 24px 56px #4937242b, 0 2px 5px #ffffffb3; }
+.glasswork-preview .player-stage .lyrics-window { height: 370px; }
+.glasswork-preview .lyric-line { color: #3d505a; opacity: .8; text-shadow: 0 1px 12px #ffffff50; }
+.glasswork-preview .lyric-active { color: #9c4d2c; opacity: 1; font-size: 26px; }
+.glasswork-preview .now-playing-badge { background: #ffffff42; border-color: #ffffffb5; color: #904728; }
+.glasswork-preview .enqueuer-tag { background: #ffffff50; color: #485a63; border: 1px solid #ffffff68; }
+.glasswork-preview .members-panel { --density: .24; }
+.glasswork-preview .social-panel { --density: .6; }
+.glasswork-preview .segmented-tabs { background: #ffffff32; border: 1px solid #ffffff77; }
+.glasswork-preview .segmented-tabs .chakra-tabs__tab[aria-selected=true] { background: #ffffffbd; box-shadow: 0 3px 10px #3553620b; }
+.glasswork-preview .chat-bubble:not(.chat-own) { background: #ffffff91; border: 1px solid #ffffff8c; }
+.glasswork-preview .room-activity, .glasswork-preview .chat-system { color: #5c707a; }
+.glasswork-preview .chat-own { background: #326756e8; }
+.glasswork-preview .discovery-panel { --density: .68; --l-thin: .2; --l-dense: .46; }
+.glasswork-preview input, .glasswork-preview .player-actions .chakra-select { background: #ffffff7a; border-color: #ffffff90; }
+.glasswork-preview .session-tag { background: #ffffff35; border-color: #ffffff85; }
+.glasswork-preview .count-badge { background: #ffffff70; }
+.glasswork-preview .page-footnote { color: #5f7880; }
+@media (max-width: 991px) {
+  .glasswork-preview .party-app { background-size: auto 1200px; background-position: 48% top; }
+  .glasswork-preview .player-stage .lyrics-window { height: 260px; }
+}

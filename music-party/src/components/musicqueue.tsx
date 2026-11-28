@@ -2,9 +2,11 @@ import { ArrowUpIcon, DeleteIcon } from '@chakra-ui/icons';
 import { Box, Flex, Image, Text, IconButton, Tooltip, useToast } from '@chakra-ui/react';
 import { useRef, useState } from 'react';
 import { Music, MusicOrderAction } from '../api/musichub';
+import { OpenCatalog, SongMetadata } from './songrows';
 
-export const MusicQueue = ({ queue, top, remove, current }: {
+export const MusicQueue = ({ queue, top, remove, current, onOpen }: {
   queue: MusicOrderAction[]; top: (actionId: string) => void; remove: (actionId: string) => Promise<boolean>; current?: Music;
+  onOpen: OpenCatalog;
 }) => {
   const [removing, setRemoving] = useState(new Set<string>());
   const busy = useRef(new Set<string>());
@@ -29,7 +31,7 @@ export const MusicQueue = ({ queue, top, remove, current }: {
     <Image src={entry.music.coverUrl || undefined} fallback={<Box className="cover-placeholder" boxSize="42px">♪</Box>} boxSize="42px" flexShrink={0} objectFit="cover" borderRadius="9px" alt="" loading="lazy" />
     <Box flex={1} minW={0} title={`${entry.music.name} · ${entry.music.artists.join(' / ')}`}>
       <Text fontSize="sm" fontWeight="600" noOfLines={1}>{entry.music.name}</Text>
-      <Text fontSize="xs" color="gray.500" noOfLines={1}>{entry.music.artists.join(' / ')}</Text>
+      <Box fontSize="xs" color="gray.500" className="song-metadata" overflowWrap="anywhere"><SongMetadata music={entry.music} onOpen={onOpen} /></Box>
       <Text fontSize="xs" color="gray.500" noOfLines={1} mt={1}>{entry.enqueuerName} 点播</Text>
     </Box>
     <Flex direction="column" gap={1} flexShrink={0}>

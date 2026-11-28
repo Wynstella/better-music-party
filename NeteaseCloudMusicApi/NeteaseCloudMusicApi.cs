@@ -68,6 +68,50 @@ public class NeteaseCloudMusicApi : IMusicApi
         Console.WriteLine("Login success!");
     }
 
+    public string GetOwnerNeteaseUserId()
+    {
+        var json = _http.GetStringAsync(_url + $"/user/account?cookie={GetCookieEncoded()}&timestamp={GetTimestamp()}").GetAwaiter().GetResult();
+        return JsonNode.Parse(json)?["profile"]?["userId"]?.ToString()
+            ?? throw new LoginException("无法读取启动器网易云账号 ID。");
+    }
+
+    public async Task<string> DownloadAuthorizedSongAsync(string id, string directory, CancellationToken cancellationToken, Music? metadata = null)
+    {
+        if (id.Length > 20 || !id.All(c => c >= '0' && c <= '9') || !long.TryParse(id, out var numericId) || numericId <= 0)
+            throw new ArgumentException("Invalid song ID.", nameof(id));
+        var music = metadata ?? await GetMusicByIdAsync(id);
+        var responseText = await _http.GetStringAsync(_url + $"/song/download/url/v1?id={id}&level=lossless&cookie={GetCookieEncoded()}&timestamp={GetTimestamp()}", cancellationToken);
+        var data = JsonNode.Parse(responseText)?["data"];
+        var url = data?["url"]?.GetValue<string>();
+        var type = data?["type"]?.GetValue<string>()?.ToLowerInvariant();
+        var extension = type switch { "flac" => ".flac", "mp3" => ".mp3", "m4a" => ".m4a", "ogg" => ".ogg", "wav" => ".wav", "ncm" => ".ncm", _ => "" };
+        if (string.IsNullOrWhiteSpace(url) || extension.Length == 0)
+            throw new InvalidOperationException("The owner's account cannot download this song in the requested quality.");
+
+        // The signed audio URL is fetched without forwarding the account cookie to its CDN host.
+        using var audioClient = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+        using var response = await audioClient.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        response.EnsureSuccessStatusCode();
+        Directory.CreateDirectory(directory);
+        var title = SafeFileNamePart(music.Name);
+        var artists = SafeFileNamePart(string.Join(" & ", music.Artists));
+        var baseName = string.IsNullOrWhiteSpace(artists) ? title : $"{artists} - {title}";
+        if (string.IsNullOrWhiteSpace(baseName)) baseName = id;
+        var path = Path.Combine(directory, baseName + extension);
+        if (File.Exists(path)) path = Path.Combine(directory, $"{baseName} ({id}){extension}");
+        await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
+        await using var destination = File.Create(path);
+        await source.CopyToAsync(destination, cancellationToken);
+        if (destination.Length < 1024) throw new InvalidOperationException("Downloaded audio is empty or incomplete.");
+        return path;
+    }
+
+    private static string SafeFileNamePart(string value)
+    {
+        var invalid = Path.GetInvalidFileNameChars().ToHashSet();
+        return new string(value.Select(c => invalid.Contains(c) || char.IsControl(c) ? '_' : c).ToArray()).Trim().TrimEnd('.');
+    }
+
     private string GetCookieEncoded()
     {
         var cookie = _http.DefaultRequestHeaders.GetValues("Cookie").First();
@@ -189,17 +233,30 @@ public class NeteaseCloudMusicApi : IMusicApi
         var url = songData["url"]!.GetValue<string>();
         var length = songData["time"]?.GetValue<long>() ?? 0;
         var lyrics = "";
-        try
+        var translation = "";
+        var wordLyrics = "";
+        foreach (var endpoint in new[] { "lyric/new", "lyric" })
         {
-            var lyricJson = await _http.GetStringAsync(_url + $"/lyric?id={music.Id}&cookie={GetCookieEncoded()}");
-            lyrics = JsonNode.Parse(lyricJson)?["lrc"]?["lyric"]?.GetValue<string>() ?? "";
+            try
+            {
+                var json = await _http.GetStringAsync(_url + $"/{endpoint}?id={music.Id}&cookie={GetCookieEncoded()}");
+                var data = JsonNode.Parse(json);
+                wordLyrics = data?["yrc"]?["lyric"]?.GetValue<string>() ?? wordLyrics;
+                translation = data?["tlyric"]?["lyric"]?.GetValue<string>() ?? translation;
+                lyrics = data?["lrc"]?["lyric"]?.GetValue<string>() ?? "";
+                if (lyrics.Length > 0 || wordLyrics.Length > 0) break;
+            }
+            catch (HttpRequestException) { }
+            catch (System.Text.Json.JsonException) { }
+            catch (TaskCanceledException) { break; }
         }
-        catch { }
         return new PlayableMusic(music)
         {
             Url = url.Replace("http", "https"),
             Length = length,
             Lyrics = lyrics,
+            TranslatedLyrics = translation,
+            WordLyrics = wordLyrics,
             Quality = normalizedQuality
         };
     }
@@ -283,10 +340,13 @@ public class NeteaseCloudMusicApi : IMusicApi
     {
         // Visitor credentials go only in the request body, with no room-owner Cookie header.
         using var response = await _visitorHttp.PostAsJsonAsync($"{_url}/{path}", body, cancellationToken);
+        if (path.StartsWith("history/recommend/") && response.StatusCode == HttpStatusCode.Forbidden) throw new HistoryAccessException();
         var root = JsonNode.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
         var code = root?["code"]?.GetValue<int>() ?? 0;
         if (code is 301 or 302 || response.StatusCode is HttpStatusCode.Unauthorized)
             throw new VisitorSessionExpiredException();
+        if (path.StartsWith("history/recommend/") && code == 403)
+            throw new HistoryAccessException();
         if (!response.IsSuccessStatusCode || code != 200 || root is null)
             throw new InvalidOperationException("NetEase visitor request failed.");
         return root;
@@ -296,6 +356,41 @@ public class NeteaseCloudMusicApi : IMusicApi
     {
         var root = await VisitorRequest("user/account", new { cookie, timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, cancellationToken);
         return root["profile"]?["userId"]?.ToString() ?? throw new VisitorSessionExpiredException();
+    }
+
+    public sealed class HistoryAccessException : Exception { }
+
+    public async Task<string[]> HistoryDates(string cookie, CancellationToken cancellationToken)
+    {
+        await VisitorAccount(cookie, cancellationToken);
+        var root = await VisitorRequest("history/recommend/songs", new { cookie, timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, cancellationToken);
+        var dates = root["data"]?["dates"]?.AsArray() ?? throw new InvalidOperationException("History dates unavailable.");
+        return dates.Select(x => x?.ToString() ?? "").Where(ValidHistoryDate).Distinct().OrderByDescending(d => d).ToArray();
+    }
+
+    public static bool ValidHistoryDate(string date) => DateOnly.TryParseExact(date, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out _);
+
+    public async Task<DailyRecommendations> HistorySongs(string cookie, string date, CancellationToken cancellationToken)
+    {
+        await VisitorAccount(cookie, cancellationToken);
+        var root = await VisitorRequest("history/recommend/songs/detail", new { cookie, date, timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, cancellationToken);
+        var data = root["data"];
+        var songs = (data?["songs"] ?? data?["dailySongs"] ?? data?["recommend"])?.AsArray() ?? throw new InvalidOperationException("History songs unavailable.");
+        return new DailyRecommendations(date, songs.Where(song => song?["id"] is not null).Select(song => ReadSong(song!)).ToArray());
+    }
+
+    public record DailyRecommendations(string Date, SearchSong[] Songs);
+
+    public async Task<DailyRecommendations> GetDailyRecommendationsForVisitorAsync(string cookie,
+        CancellationToken cancellationToken = default)
+    {
+        await VisitorAccount(cookie, cancellationToken);
+        var root = await VisitorRequest("recommend/songs",
+            new { cookie, timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, cancellationToken);
+        var songs = (root["data"]?["dailySongs"] ?? root["recommend"])?.AsArray()
+            ?? throw new InvalidOperationException("Daily recommendations unavailable.");
+        return new DailyRecommendations(DateTime.UtcNow.AddHours(8).ToString("yyyy-MM-dd"),
+            songs.Where(song => song?["id"] is not null).Select(song => ReadSong(song!)).ToArray());
     }
 
     public async Task<bool> IsArtistFollowedForVisitorAsync(string cookie, string id, CancellationToken cancellationToken = default)
@@ -331,6 +426,15 @@ public class NeteaseCloudMusicApi : IMusicApi
         var gate = _visitorGates.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken);
         try { return (await VisitorLikedSongs(cookie, key, cancellationToken)).Contains(songId); }
+        finally { gate.Release(); }
+    }
+
+    public async Task<string[]> GetVisitorFavoriteIdsAsync(string cookie, CancellationToken cancellationToken = default)
+    {
+        var key = VisitorKey(cookie);
+        var gate = _visitorGates.GetOrAdd(key, _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken);
+        try { return (await VisitorLikedSongs(cookie, key, cancellationToken)).ToArray(); }
         finally { gate.Release(); }
     }
 

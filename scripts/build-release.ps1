@@ -1,4 +1,7 @@
-param([switch]$SkipArchive)
+param(
+    [switch]$SkipArchive,
+    [string]$MusicFlowPublishPath = (Join-Path (Split-Path (Split-Path $PSScriptRoot -Parent) -Parent) '音乐整理器/publish')
+)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $version = (Get-Content -Raw -LiteralPath (Join-Path $root 'VERSION')).Trim()
@@ -23,6 +26,9 @@ try {
         Copy-Item -LiteralPath (Join-Path $root $file) -Destination $destination
     }
 } finally { Pop-Location }
+
+& (Join-Path $source 'scripts/build-audio-helper.ps1') -ProjectRoot $source
+if ($LASTEXITCODE -ne 0) { throw 'Audio helper packaging failed.' }
 
 $previousDist = $env:MUSICPARTY_DIST_DIR
 $previousStandalone = $env:MUSICPARTY_STANDALONE
@@ -53,6 +59,13 @@ Copy-Item -LiteralPath (Join-Path $source 'music-party/public') -Destination (Jo
 if ($LASTEXITCODE -ne 0) { throw 'Backend publish failed.' }
 & dotnet.exe publish (Join-Path $source 'MusicPartyLauncher/MusicPartyLauncher.csproj') -c Release -r win-x64 --self-contained true -o $package -p:AssemblyName=BetterMusicParty -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=None -p:DebugSymbols=false -clp:ErrorsOnly
 if ($LASTEXITCODE -ne 0) { throw 'Launcher publish failed.' }
+$musicFlowSource = $MusicFlowPublishPath
+if (Test-Path (Join-Path $musicFlowSource 'MusicFlow.exe')) {
+    $musicFlowPackage = Join-Path $package 'MusicFlow'
+    New-Item -ItemType Directory -Path $musicFlowPackage -Force | Out-Null
+    Get-ChildItem -LiteralPath $musicFlowSource -Exclude 'ffmpeg.exe','*.pdb','NuGet.Config','README.md' |
+        Copy-Item -Destination $musicFlowPackage -Recurse -Force
+} else { throw 'MusicFlow publish output is required for the owner download workflow.' }
 
 $runtime = Join-Path $package 'runtime'
 New-Item -ItemType Directory -Path $runtime | Out-Null
@@ -68,7 +81,7 @@ foreach ($license in @('LICENSE.txt','ThirdPartyNotices.txt')) {
 
 $netease = Join-Path $package 'netease'
 New-Item -ItemType Directory -Path $netease | Out-Null
-'{"name":"better-music-party-netease","version":"1.0.0-beta.1","private":true,"dependencies":{"NeteaseCloudMusicApi":"4.32.0"}}' | Set-Content -LiteralPath (Join-Path $netease 'package.json') -Encoding UTF8
+'{"name":"better-music-party-netease","version":"1.0.0-beta.2","private":true,"dependencies":{"NeteaseCloudMusicApi":"4.32.0"}}' | Set-Content -LiteralPath (Join-Path $netease 'package.json') -Encoding UTF8
 & npm.cmd install --prefix $netease --omit=dev --no-audit --no-fund
 if ($LASTEXITCODE -ne 0) { throw 'NetEase API packaging failed.' }
 

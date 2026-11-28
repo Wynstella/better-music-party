@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>BetterMusicParty.Audio</AssemblyName>
+    <ApplicationIcon>../DesktopIntegration/audio.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup><Compile Include="../MusicPartyLauncher/ServiceJob.cs" Link="ServiceJob.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="../DesktopIntegration/*.cs" Link="Desktop/%(Filename)%(Extension)" /></ItemGroup>
+</Project>

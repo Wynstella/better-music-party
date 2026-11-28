@@ -1,0 +1,49 @@
+/* Design preview only. Applied by tools/verify-ui-refresh.js for the glass screenshots. */
+.glass-preview .party-app {
+  background:
+    radial-gradient(ellipse at 13% 24%, rgba(var(--cover-rgb, var(--theme-rgb)), .34), transparent 48%),
+    radial-gradient(ellipse at 78% 12%, #b9c9f480, transparent 44%),
+    radial-gradient(ellipse at 85% 78%, rgba(var(--theme-rgb), .24), transparent 45%), #eaf0f5;
+  background-attachment: fixed;
+}
+.glass-preview .party-header {
+  background: #ffffff45;
+  backdrop-filter: blur(28px) saturate(1.6);
+  -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  border-bottom-color: #ffffffbd;
+  box-shadow: 0 4px 32px #36516c08, inset 0 1px #ffffffeb;
+}
+.glass-preview .surface, .glass-preview .immersive-player {
+  position: relative;
+  background: linear-gradient(135deg, #ffffff70, #ffffff2e);
+  border: 1px solid #ffffffc2;
+  box-shadow: 0 16px 44px #35506d12, inset 0 1px 0 #ffffffed, inset 1px 0 0 #ffffff8c, inset 0 -1px 0 #ffffff80;
+  backdrop-filter: blur(26px) saturate(1.55);
+  -webkit-backdrop-filter: blur(26px) saturate(1.55);
+}
+.glass-preview .immersive-player {
+  background: linear-gradient(130deg, rgba(var(--player-glow), .15), #ffffff61 85%);
+  box-shadow: 0 20px 70px rgba(var(--player-glow), .2), inset 0 1px #fffffff5, inset 1px 0 #ffffffb3, inset 0 -1px #ffffffad;
+}
+.glass-preview .album-backdrop { opacity: .48; }
+.glass-preview .player-scrim { background: linear-gradient(140deg, #ffffff30, #ffffff78); }
+.glass-preview .surface::before, .glass-preview .immersive-player::before {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  border: 1px solid transparent;
+  background: linear-gradient(140deg, #ffffffed, #ffffff00 38%, #ffffff00 70%, #ffffffb3) border-box;
+  -webkit-mask: linear-gradient(#fff 0 0) padding-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+}
+.glass-preview .segmented-tabs { background: #ffffff38; border: 1px solid #ffffff66; }
+.glass-preview .segmented-tabs .chakra-tabs__tab[aria-selected=true] { background: #ffffffe0; box-shadow: 0 3px 12px #354b6512; }
+.glass-preview .chat-bubble:not(.chat-own) { background: #ffffff94; box-shadow: inset 0 1px #ffffffd9; }
+.glass-preview .now-playing-badge, .glass-preview .enqueuer-tag { background: #ffffff66; border: 1px solid #ffffffad; backdrop-filter: blur(12px); }
+.glass-preview .song-row:hover { background: #ffffff73; }
+.glass-preview .player-actions .chakra-select { background: #ffffff80; border-color: #ffffffc7; }
+.glass-preview .chakra-modal__content, .glass-preview .chakra-slide {
+  background: #f8fafce8; backdrop-filter: blur(30px) saturate(1.4); -webkit-backdrop-filter: blur(30px) saturate(1.4);
+  border: 1px solid #ffffffe0; box-shadow: 0 20px 80px #2a435625, inset 0 1px white;
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .glass-preview .surface, .glass-preview .immersive-player { background-color: #f3f7faf2; }
+}

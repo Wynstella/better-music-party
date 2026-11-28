@@ -7,12 +7,47 @@ namespace MusicParty;
 
 public class MusicBroadcaster
 {
+    private const int PlaybackPreparationMilliseconds = 4000;
+    private const int PlaybackOutputTailMilliseconds = 1000;
     public (PlayableMusic music, string enqueuerId)? NowPlaying { get; private set; }
     private readonly LinkedList<MusicOrderAction> _musicQueue = new();
     // Serialize mutations and broadcasts so every listener receives the same queue revision.
     private readonly SemaphoreSlim _queueGate = new(1, 1);
     private long _queueRevision;
     public DateTime NowPlayingStartedTime { get; private set; }
+    private bool _roomPaused;
+    private double _pausedPosition;
+    public (bool Paused, double Position) RoomPlaybackState
+    {
+        get
+        {
+            lock (_likeLock)
+                return (_roomPaused, _roomPaused ? _pausedPosition : NowPlaying is null ? 0 : Math.Max(0, (DateTime.Now - NowPlayingStartedTime).TotalSeconds));
+        }
+    }
+
+    public async Task<(bool Paused, double Position)> ToggleRoomPlayback(string userId, bool isOwner)
+    {
+        if (!isOwner) throw new HubException("只有房主可以控制全房间播放。");
+        (bool Paused, double Position) state;
+        lock (_likeLock)
+        {
+            if (!_roomPaused)
+            {
+                _pausedPosition = NowPlaying is null ? 0 : Math.Max(0, (DateTime.Now - NowPlayingStartedTime).TotalSeconds);
+                _roomPaused = true;
+            }
+            else
+            {
+                if (NowPlaying is not null) NowPlayingStartedTime = DateTime.Now.AddSeconds(-_pausedPosition);
+                _roomPaused = false;
+            }
+            state = (_roomPaused, _pausedPosition);
+        }
+        await _context.Clients.All.SendAsync("RoomPlaybackState", state.Paused, state.Position,
+            NowPlaying?.music.PlaybackId);
+        return state;
+    }
     private readonly IEnumerable<IMusicApi> _apis;
     private readonly IHubContext<MusicHub> _context;
     private readonly UserManager _userManager;
@@ -21,6 +56,7 @@ public class MusicBroadcaster
     private readonly object _likeLock = new();
     private string? _likedSongId;
     private readonly HashSet<string> _likedUsers = new();
+    private readonly PlaybackHistory _history;
 
     public MusicBroadcaster(IEnumerable<IMusicApi> apis, IHubContext<MusicHub> context, UserManager userManager,
         ILogger<MusicBroadcaster> logger, IConfiguration configuration, RoomTimeline timeline)
@@ -30,6 +66,14 @@ public class MusicBroadcaster
         _userManager = userManager;
         _logger = logger;
         _timeline = timeline;
+        var historyPath = configuration["PlaybackHistoryPath"] ?? Path.Combine(configuration["DataPath"]
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MusicParty"), "playback-history.json");
+        try { _history = new PlaybackHistory(historyPath); }
+        catch
+        {
+            _logger.LogWarning("Saved playback history could not be read; keeping the original file for recovery.");
+            _history = new PlaybackHistory(historyPath + ".recovered");
+        }
         Task.Run(async () =>
         {
             await ResumeRoom(configuration["RoomResumePath"]);
@@ -60,7 +104,7 @@ public class MusicBroadcaster
                 && _userManager.FindUserById(playing.EnqueuerId) is { } enqueuer)
             {
                 var music = (await currentApi!.GetPlayableMusicAsync(await currentApi.GetMusicByIdAsync(playing.Id)))
-                    with { ServiceName = playing.Service };
+                    with { ServiceName = playing.Service, StartAt = DateTimeOffset.UtcNow };
                 var seconds = Math.Max(0, playing.Seconds + (DateTimeOffset.UtcNow - state.CapturedAt).TotalSeconds);
                 if (seconds < music.Length / 1000.0 && !music.NeedProxy)
                 {
@@ -85,7 +129,7 @@ public class MusicBroadcaster
     {
         while (true)
         {
-            if (NowPlaying is null)
+            if (NowPlaying is null && !_roomPaused)
             {
                 if (await DequeueMusic() is { } musicOrder)
                 {
@@ -110,7 +154,6 @@ public class MusicBroadcaster
                                 _likedSongId = music.Id;
                                 _likedUsers.Clear();
                             }
-                            NowPlaying = (music, musicOrder.EnqueuerId);
                             if (music.NeedProxy)
                             {
                                 await MusicProxyMiddleware.StartProxyAsync(new MusicProxyRequest(music.TargetUrl!,
@@ -118,7 +161,10 @@ public class MusicBroadcaster
                                     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/109.0.0.0 Safari/537.36 Edg/109.0.1518.78"));
                             }
 
-                            NowPlayingStartedTime = DateTime.Now;
+                            var startAt = DateTimeOffset.UtcNow.AddMilliseconds(PlaybackPreparationMilliseconds);
+                            music = music with { StartAt = startAt };
+                            NowPlaying = (music, musicOrder.EnqueuerId);
+                            NowPlayingStartedTime = startAt.LocalDateTime;
                             await SetNowPlaying(NowPlaying.Value.music,
                                 _userManager.FindUserById(musicOrder.EnqueuerId)!.Name,
                                 CurrentLikeCount);
@@ -137,13 +183,12 @@ public class MusicBroadcaster
                     }
                 }
             }
-            else
+            else if (NowPlaying is { } current)
             {
-                if ((DateTime.Now - NowPlayingStartedTime).TotalMilliseconds >=
-                    NowPlaying.Value.music.Length) // play is over
+                var playing = current.music;
+                if (!_roomPaused && (DateTime.Now - NowPlayingStartedTime).TotalMilliseconds >= playing.Length + PlaybackOutputTailMilliseconds) // play is over
                 {
-                    NowPlaying = null;
-                    await _context.Clients.All.SendAsync("PlaybackStopped");
+                    await FinishPlayback(null, playing.PlaybackId);
                 }
             }
 
@@ -239,19 +284,50 @@ public class MusicBroadcaster
         {
             _musicQueue.AddLast(action);
             await PublishQueue();
+            await _timeline.Publish("order", enqueuerId, song: music);
         }
         finally { _queueGate.Release(); }
     }
 
     public async Task NextSong(string operatorId)
     {
-        if (NowPlaying is null) return;
-        await MusicCut(operatorId, NowPlaying.Value.music);
-        NowPlaying = null;
+        await FinishPlayback(operatorId);
+    }
+
+    public Task<PlaybackHistoryState> GetPlaybackHistory() => _history.Snapshot();
+    public Task<PlaybackHistoryState> MaintainPlaybackHistory() => _history.Maintain();
+
+    private async Task FinishPlayback(string? operatorId, string? expectedPlaybackId = null)
+    {
+        PlayableMusic music;
+        string enqueuer;
+        DateTimeOffset playedAt;
+        DateTimeOffset completedAt;
         lock (_likeLock)
         {
+            if (NowPlaying is not { } playing || (expectedPlaybackId is not null
+                && (playing.music.PlaybackId != expectedPlaybackId || (DateTime.Now - NowPlayingStartedTime).TotalMilliseconds < playing.music.Length + PlaybackOutputTailMilliseconds))) return;
+            music = playing.music;
+            enqueuer = _userManager.FindUserById(playing.enqueuerId)?.Name ?? "访客";
+            playedAt = new DateTimeOffset(NowPlayingStartedTime);
+            completedAt = DateTimeOffset.UtcNow;
+            NowPlaying = null;
             _likedSongId = null;
             _likedUsers.Clear();
+        }
+        if (operatorId is not null) await MusicCut(operatorId, music);
+        else await _context.Clients.All.SendAsync("PlaybackStopped");
+        var metadata = new Music(music.Id, music.Name, music.Artists, music.CoverUrl)
+            { ArtistRefs = music.ArtistRefs, AlbumId = music.AlbumId, Album = music.Album };
+        try
+        {
+            var state = await _history.Add(new PlayedSong(music.PlaybackId, metadata, music.ServiceName, enqueuer, playedAt, completedAt));
+            await _context.Clients.All.SendAsync("PlaybackHistoryChanged", state);
+        }
+        catch
+        {
+            _logger.LogWarning("Playback history could not be saved.");
+            await _context.Clients.All.SendAsync("PlaybackHistoryChanged", await _history.Snapshot());
         }
     }
 
@@ -286,7 +362,7 @@ public class MusicBroadcaster
     private async Task SetNowPlaying(PlayableMusic music, string enqueuerName, int likeCount)
     {
         await _context.Clients.All.SendAsync(nameof(SetNowPlaying), music, enqueuerName,
-            0, likeCount); // arg3 is music already played time
+            (DateTime.Now - NowPlayingStartedTime).TotalSeconds, likeCount);
     }
 
     private async Task MusicCut(string operatorId, Music music)
