@@ -59,13 +59,12 @@ if (bool.Parse(builder.Configuration["MusicApi:Bilibili:Enabled"]))
     musicApiList.Add(api);
 }
 
-// Add more music api provider in the future.
-if (musicApiList.Count == 0)
-    throw new Exception("Cannot start without any music api service.");
-
+builder.Services.AddSingleton(services => new LocalTracks(dataPath,
+    musicApiList.OfType<NeteaseCloudMusicApi>().FirstOrDefault(), services.GetRequiredService<ILogger<LocalTracks>>()));
 builder.Services.AddSingleton<IEnumerable<IMusicApi>>(musicApiList);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSingleton<UserManager>();
+builder.Services.AddHostedService(services => services.GetRequiredService<UserManager>());
 builder.Services.AddAuthentication("Cookies").AddCookie("Cookies", options =>
 {
     options.ExpireTimeSpan = TimeSpan.FromDays(3650);
@@ -73,10 +72,24 @@ builder.Services.AddAuthentication("Cookies").AddCookie("Cookies", options =>
 });
 builder.Services.AddProxies();
 builder.Services.AddSingleton<MusicBroadcaster>();
+builder.Services.AddSingleton(_=>new LibraryIndex(builder.Configuration["MusicDownloadPath"]??Path.Combine(dataPath,"music"),dataPath));
+builder.Services.AddSingleton<LibraryMetadata>();
+builder.Services.AddSingleton(sp => new LibraryAudit(sp.GetRequiredService<LibraryIndex>(), dataPath,
+    builder.Configuration["VisualFFmpeg"] ?? (OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg")));
+builder.Services.AddHostedService(sp=>sp.GetRequiredService<LibraryMetadata>());
+builder.Services.AddSingleton<TrackVisuals>();
 builder.Services.AddSingleton<RoomTimeline>();
+builder.Services.AddSingleton(_ => new ListeningReports(dataPath));
 builder.Services.AddSingleton<ListeningTotals>();
 builder.Services.AddSingleton(_ => new DownloadLibrary(dataPath));
+builder.Services.AddSingleton<DownloadJobs>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<DownloadJobs>());
+builder.Services.AddSingleton<NeteaseListeningSync>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<NeteaseListeningSync>());
 builder.Services.AddHostedService<RoomMaintenance>();
+builder.Configuration["RoomRecovery"] ??= "true";
+builder.Services.AddHostedService<RoomCheckpoints>();
+builder.Services.AddHostedService<DailyBackup>();
 
 var app = builder.Build();
 

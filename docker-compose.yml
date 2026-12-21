@@ -1,35 +1,33 @@
-version: "3.9"
 services:
   neteaseapi:
-    image: limeve/musicparty-neteaseapi:latest
-    expose:
-      - 3000
-  qqmusicapi:
-    image: limeve/musicparty-qqmusicapi:latest
-    expose:
-      - 3300
+    build:
+      context: .
+      dockerfile: Dockerfile-neteaseapi
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => { if (!r.ok) process.exit(1) }, () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
   frontend:
-    image: limeve/musicparty-frontend:latest
-    expose:
-      - 3000
+    build:
+      context: .
+      dockerfile: Dockerfile-frontend
   backend:
-    image: limeve/musicparty-backend:latest
+    build:
+      context: .
+      dockerfile: Dockerfile-backend
     environment:
       MusicApi__NeteaseCloudMusic__Enabled: "true"
       MusicApi__NeteaseCloudMusic__ApiServerUrl: "http://neteaseapi:3000"
-      MusicApi__NeteaseCloudMusic__PhoneNo: ""
-      MusicApi__NeteaseCloudMusic__Cookie: ""
-      MusicApi__QQMusic__Enabled: "true"
-      MusicApi__QQMusic__ApiServerUrl: "http://qqmusicapi:3300"
-      MusicApi__QQMusic__Cookie: ""
-      MusicApi__Bilibili__Enabled: "true"
-      MusicApi__Bilibili__SESSDATA: ""
-      MusicApi__Bilibili__PhoneNo: ""
+      MusicApi__NeteaseCloudMusic__Cookie: "${MUSICPARTY_NETEASE_COOKIE:?Set the room owner's NetEase cookie}"
+      MusicApi__QQMusic__Enabled: "false"
+      MusicApi__Bilibili__Enabled: "false"
       FrontEndUrl: "http://frontend:3000"
     depends_on:
-      - neteaseapi
-      - qqmusicapi
+      neteaseapi:
+        condition: service_healthy
+      frontend:
+        condition: service_started
     ports:
       - "2706:5000"
-    tty: true
     restart: on-failure

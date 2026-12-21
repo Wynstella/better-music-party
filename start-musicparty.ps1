@@ -55,22 +55,22 @@ $processes = [System.Collections.Generic.List[System.Diagnostics.Process]]::new(
 try {
     $env:MusicApi__NeteaseCloudMusic__Enabled = 'true'
     $env:MusicApi__NeteaseCloudMusic__ApiServerUrl = 'http://127.0.0.1:3002'
-    $env:MusicApi__NeteaseCloudMusic__Cookie = $cookie
     $env:MusicApi__QQMusic__Enabled = 'false'
     $env:MusicApi__Bilibili__Enabled = 'false'
     $env:FrontEndUrl = 'http://127.0.0.1:3001'
     $env:ASPNETCORE_URLS = 'http://127.0.0.1:5000'
     $env:PORT = '3002'
 
-    $netease = Start-Process -FilePath 'npx.cmd' -ArgumentList '--yes NeteaseCloudMusicApi@latest' -WorkingDirectory $root -PassThru
+    $netease = Start-Process -FilePath 'node.exe' -ArgumentList 'scripts/netease-provider/start.cjs' -WorkingDirectory $root -WindowStyle Hidden -PassThru
     $processes.Add($netease)
     Wait-ForService 'http://127.0.0.1:3002' $netease 180 'NetEase API'
 
-    $web = Start-Process -FilePath 'pnpm.cmd' -ArgumentList 'start -- --hostname 127.0.0.1 --port 3001' -WorkingDirectory $frontend -PassThru
+    $web = Start-Process -FilePath 'pnpm.cmd' -ArgumentList 'start --hostname 127.0.0.1 --port 3001' -WorkingDirectory $frontend -WindowStyle Hidden -PassThru
     $processes.Add($web)
     Wait-ForService 'http://127.0.0.1:3001' $web 60 'MusicParty frontend'
 
-    $api = Start-Process -FilePath 'dotnet.exe' -ArgumentList 'run --configuration Release --no-build --no-launch-profile' -WorkingDirectory $backend -PassThru
+    $env:MusicApi__NeteaseCloudMusic__Cookie = $cookie
+    $api = Start-Process -FilePath 'dotnet.exe' -ArgumentList 'run --configuration Release --no-build --no-launch-profile' -WorkingDirectory $backend -WindowStyle Hidden -PassThru
     $processes.Add($api)
     Wait-ForService 'http://127.0.0.1:5000/Api/MusicServices' $api 90 'MusicParty backend'
 

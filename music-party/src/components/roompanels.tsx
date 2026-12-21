@@ -1,10 +1,14 @@
-import { AddIcon, ArrowForwardIcon } from '@chakra-ui/icons';
-import { Avatar, AvatarBadge, Box, Button, Flex, IconButton, Input, Stack, Tab, TabList, TabPanel, TabPanels, Tabs, Text, Tooltip } from '@chakra-ui/react';
-import { useEffect, useRef } from 'react';
+import {RequestText} from './today';
+import {openSong} from './studio';
+import { ArrowForwardIcon } from '@chakra-ui/icons';
+import { Avatar, AvatarBadge, Box, Button, Flex, IconButton, Input, Stack, TabPanel, TabPanels, Tabs, Text, Tooltip } from '@chakra-ui/react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Music, MusicOrderAction, PlayedSong, RoomEvent, RoomMember } from '../api/musichub';
 import { MusicQueue } from './musicqueue';
 import { PlaybackHistory } from './playbackhistory';
 import { OpenCatalog } from './songrows';
+import { MovingTabList } from './movingtablist';
+import { useChatViewport } from './usechatviewport';
 
 export type ChatMessage = RoomEvent;
 export function listeningDuration(seconds?: number) {
@@ -14,59 +18,183 @@ export function listeningDuration(seconds?: number) {
   return minutes < 60 ? `${minutes} 分 ${seconds % 60} 秒` : `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分`;
 }
 
-export const Members = ({ users, current, invite, compact = false }: { users: RoomMember[]; current?: Music; invite: () => void; compact?: boolean }) => <Box>
-  <Flex align="center" justify="space-between" mb={compact ? 4 : 6}><Text fontWeight="700" fontSize="sm">一起听的人</Text><Text className="count-badge">{users.length}</Text></Flex>
-  <Stack spacing={compact ? 3 : 5} maxH={compact ? '160px' : '55vh'} overflowY="auto" className="soft-scroll">
+const avatarColors = ['#e2f0ed', '#e9e5fa', '#fbe9df', '#e0ebf7'];
+export function Members({ users, current }: { users: RoomMember[]; current?: Music }) {
+  return <Stack spacing={5} maxH="66dvh" overflowY="auto" className="soft-scroll" pt="2px" pb="6px" pr="4px">
     {users.map((user, index) => <Tooltip key={user.id} label={`${user.name} · 在线${current ? ` / 房间正在播放 ${current.name}` : ''}`} placement="right">
       <Flex align="center" gap={3}>
-        <Avatar name={user.name} size={compact ? 'sm' : 'lg'} bg={['#e2f0ed', '#e9e5fa', '#fbe9df', '#e0ebf7'][index % 4]} color="#364d57"><AvatarBadge boxSize={compact ? '10px' : '14px'} bg="#00c48c" borderWidth={compact ? '2px' : '3px'} /></Avatar>
-        <Box minW={0} flex={1}><Text fontSize="sm" fontWeight="600" noOfLines={1}>{user.name}</Text><Flex align="center" gap={1} mt={1}><Box className="status-dot" /><Text fontSize="xs" color="gray.500">累计听歌 {listeningDuration(user.listeningSeconds)}</Text></Flex></Box>
+        <Avatar name={user.name} size="md" bg={avatarColors[index % avatarColors.length]} color="#364d57"><AvatarBadge boxSize="12px" bg="#00c48c" /></Avatar>
+        <Box minW={0}>
+          <Text fontSize="sm" fontWeight="600" noOfLines={1}>{user.name}</Text>
+          <Text fontSize="xs" color="gray.500" mt={1}>累计听歌 {listeningDuration(user.listeningSeconds)}</Text>
+        </Box>
       </Flex>
     </Tooltip>)}
-    {!users.length && <Text fontSize="sm" color="gray.500">等待朋友加入…</Text>}
-  </Stack>
-  <Button leftIcon={<AddIcon boxSize={3} />} w="full" size={compact ? 'sm' : 'md'} variant="outline" mt={compact ? 4 : 8} onClick={invite}>邀请朋友</Button>
-  {!compact && <Text fontSize="xs" textAlign="center" mt={3} color="gray.500">分享此刻，也分享好音乐</Text>}
-</Box>;
+    {!users.length && <Text fontSize="sm" color="gray.500">房间里暂时没有其他人</Text>}
+  </Stack>;
+}
 
-export const RoomSocial = ({ messages, userId, draft, onDraft, send, sending, queue, current, top, remove, history, onOpen, embedded = false }: {
-  messages: ChatMessage[]; userId: string; draft: string; onDraft: (value: string) => void;
-  send: () => void; sending: boolean; queue: MusicOrderAction[]; current?: Music; top: (id: string) => void;
-  remove: (id: string) => Promise<boolean>; embedded?: boolean;
-  history: PlayedSong[]; onOpen: OpenCatalog;
-}) => {
-  const scroller = useRef<HTMLDivElement>(null);
-  const stickToBottom = useRef(true);
-  useEffect(() => { if (stickToBottom.current && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight; }, [messages]);
-  return <Tabs className={embedded ? 'room-social-embedded' : 'room-social-standalone'} colorScheme="teal" isLazy lazyBehavior="keepMounted" variant="soft-rounded">
-    <TabList className="segmented-tabs"><Tab flex={1} px={2}>聊天</Tab><Tab flex={1} px={2}>待播 {queue.length > 0 && <Text as="span" ml={1} fontSize="xs">{queue.length}</Text>}</Tab><Tab flex={1} px={2}>已播 {history.length > 0 && <Text as="span" ml={1} fontSize="xs">{history.length}</Text>}</Tab></TabList>
-    <TabPanels>
-      <TabPanel p={0} pt={4}>
-        <Box ref={scroller} className="room-chat-log soft-scroll" h={{ base: '48vh', xl: '470px' }} minH="220px" overflowY="auto" pr={1}
-          onScroll={() => { const node = scroller.current; if (node) stickToBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 60; }} role="log" aria-label="房间聊天">
-          <Text className="chat-system">欢迎来到音趴，让音乐连接我们</Text>
-          {!messages.length && <Box className="empty-state" py={16}><Text fontSize="3xl" color="teal.300">“</Text><Text fontSize="sm">这首歌，让你想起了什么？</Text><Text fontSize="xs" color="gray.500" mt={2}>和正在听的朋友聊聊吧</Text></Box>}
-          {messages.map(message => {
-            if (message.kind !== 'chat') return <Text key={message.id} className="room-activity" data-event-id={message.id} data-kind={message.kind}
-              title={new Date(message.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}>
-              {message.name}{message.kind === 'join' ? ' 加入了音趴' : message.kind === 'order' ? ` 点了《${message.songName ?? '歌曲'}》` : message.kind === 'like' ? ` 为《${message.songName ?? '歌曲'}》点赞了` : ` 为《${message.songName ?? '歌曲'}》加了红心`}
-            </Text>;
-            const own = Boolean(userId && message.userId === userId);
-            return <Flex key={message.id} data-event-id={message.id} data-kind="chat" direction="column" align={own ? 'flex-end' : 'flex-start'} mb={4}>
-              <Text fontSize="xs" color="gray.500" mb={1} px={1}>{own ? '我' : message.name}</Text>
-              <Box className={`chat-bubble ${own ? 'chat-own' : ''}`} title={message.sentAt ? new Date(message.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : undefined}>{message.content}</Box>
-            </Flex>;
-          })}
-        </Box>
-        <form onSubmit={e => { e.preventDefault(); send(); }}>
-          <Flex gap={2} mt={3} pt={4} borderTop="1px solid var(--line)">
-            <Input aria-label="聊天消息" placeholder="聊聊这首歌…" value={draft} maxLength={500} onChange={e => onDraft(e.target.value)} bg="var(--surface-muted)" borderColor="transparent" fontSize="sm" />
-            <IconButton aria-label="发送消息" type="submit" colorScheme="teal" icon={<ArrowForwardIcon />} isLoading={sending} isDisabled={!draft.trim()} />
-          </Flex>
-        </form>
-      </TabPanel>
-      <TabPanel p={0} pt={5} className="room-queue-tab"><Box maxH="570px" overflowY="auto" className="room-queue-scroll soft-scroll"><MusicQueue queue={queue} current={current} top={top} remove={remove} onOpen={onOpen} /></Box></TabPanel>
-      <TabPanel p={0} pt={5} className="room-queue-tab"><Box maxH="570px" overflowY="auto" className="room-queue-scroll soft-scroll" aria-label="已播放歌曲"><PlaybackHistory history={history} onOpen={onOpen} /></Box></TabPanel>
+function activityLabel(event: RoomEvent) {
+  switch (event.kind) {
+    case 'join': return `${event.name} 加入了音趴`;
+    case 'like': return `${event.name} 为《${event.songName ?? '歌曲'}》点赞了`;
+    default: return `${event.name} 为《${event.songName ?? '歌曲'}》加了红心`;
+  }
+}
+
+const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+function messageTime(sentAt: string) {
+  const time = new Date(sentAt);
+  return Number.isNaN(time.getTime()) ? '' : clock.format(time);
+}
+
+function useMessageExpiration(messages: readonly ChatMessage[], ttlMs = 60_000) {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (ttlMs <= 0) return;
+    const currentNow = Date.now();
+    const effectiveNow = Math.max(currentNow, now);
+    let hasNewlyExpired = false;
+    let nextBoundary: number | null = null;
+
+    for (const message of messages) {
+      const sentMs = Date.parse(message.sentAt);
+      if (!Number.isFinite(sentMs)) continue;
+      const expiresAt = sentMs + ttlMs;
+      if (expiresAt <= effectiveNow) {
+        if (expiresAt > now) hasNewlyExpired = true;
+      } else if (nextBoundary === null || expiresAt < nextBoundary) {
+        nextBoundary = expiresAt;
+      }
+    }
+
+    if (hasNewlyExpired && currentNow > now) {
+      setNow(currentNow);
+      return;
+    }
+
+    if (nextBoundary === null) return;
+    const boundary = nextBoundary;
+    const delay = Math.max(0, boundary - currentNow);
+    const timer = window.setTimeout(() => {
+      setNow(Math.max(Date.now(), boundary));
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [messages, now, ttlMs]);
+
+  return useCallback((sentAt: string) => {
+    const sentMs = Date.parse(sentAt);
+    return ttlMs > 0 && Number.isFinite(sentMs) && sentMs + ttlMs <= now;
+  }, [now, ttlMs]);
+}
+
+const visibleActivityCount = 3;
+
+function ActivityRun({ events, isExpired }: {
+  events: ChatMessage[];
+  isExpired: (sentAt: string) => boolean;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const hiddenCount = Math.max(0, events.length - visibleActivityCount);
+  return <>
+    {hiddenCount > 0 && <button type="button" className="room-activity-toggle" aria-expanded={expanded}
+      data-expired={events.every(event => isExpired(event.sentAt)) || undefined}
+      onClick={() => setExpanded(value => !value)}>
+      {expanded ? '收起动态' : `显示更早的 ${hiddenCount} 条动态`}
+    </button>}
+    {(expanded ? events : events.slice(hiddenCount)).map(event => <Text key={event.id}
+      className="room-activity" data-expired={isExpired(event.sentAt) || undefined} data-event-id={event.id}
+      data-kind={event.kind} title={messageTime(event.sentAt)}>{activityLabel(event)}</Text>)}
+  </>;
+}
+
+function chatTimeline(messages: ChatMessage[]) {
+  const blocks: ChatMessage[][] = [];
+  for (const message of messages) {
+    const last = blocks[blocks.length - 1];
+    if (message.kind !== 'chat' && last && last[0].kind !== 'chat') last.push(message);
+    else blocks.push([message]);
+  }
+  return blocks;
+}
+
+export function RoomChat({ users,play,openCatalog,song,messages, userId, draft, onDraft, send, sending, fadeAfterMs = 60_000 }: {
+  users: RoomMember[]; play:(id:string)=>void; openCatalog:OpenCatalog; song?:Music;
+  messages: ChatMessage[];
+  userId: string;
+  draft: string;
+  onDraft: (value: string) => void;
+  send: () => void;
+  sending: boolean;
+  fadeAfterMs?: number;
+}) {
+  const isExpired = useMessageExpiration(messages, fadeAfterMs);
+  const chatIds = useMemo(() => messages.filter(message => message.kind === 'chat').map(message => message.id), [messages]);
+  const timeline = useMemo(() => chatTimeline(messages), [messages]);
+  const { scrollRef, focusedId, arrivingId, unread, onScroll, onPointerMove, onPointerLeave, onFocusCapture, onBlurCapture, followLatest } = useChatViewport(chatIds);
+
+  return <div className="open-room-chat">
+    <div className="open-room-chat-viewport">
+      <Box ref={scrollRef} className="open-room-chat-log soft-scroll" role="log" aria-label="房间聊天" tabIndex={0}
+        onScroll={onScroll} onPointerMove={onPointerMove} onPointerLeave={onPointerLeave} onFocusCapture={onFocusCapture} onBlurCapture={onBlurCapture}>
+        {!messages.length && <Text className="room-empty-chat">还没有消息</Text>}
+        {timeline.map(events => {
+          const [message] = events;
+          if (message.kind !== 'chat') return <ActivityRun key={message.id} events={events} isExpired={isExpired} />;
+
+          const card=message.content?.match(/^\[(song|artist|album)\/(\d{1,20})\] (.+)$/);
+          const reply=()=>{onDraft('@'+message.name+' 「'+(message.content??'').slice(0,52)+'」 ');document.querySelector<HTMLInputElement>('[aria-label="聊天消息"]')?.focus()};
+          const react=()=>window.dispatchEvent(new CustomEvent('mp-react',{detail:message.id}));
+          return <Tooltip key={message.id} label={message.songName && `发送时播放《${message.songName}》`} openDelay={200} placement="left" hasArrow>
+            <Box as="article" onDoubleClick={react} className="open-room-chat-entry" tabIndex={0}
+              data-expired={isExpired(message.sentAt) || undefined} data-chat-id={message.id} data-event-id={message.id} data-kind="chat" data-playing-song={message.songName || undefined}
+              data-focused={message.id === focusedId || undefined} data-arriving={message.id === arrivingId || undefined}>
+              <div className="open-room-chat-meta">
+                <span>{userId && message.userId === userId ? '我' : message.name}</span>
+                <time dateTime={message.sentAt}>{messageTime(message.sentAt)}</time>
+              </div>
+              {card?<Flex align="center" gap={1} wrap="wrap"><button className="mp-card" onClick={()=>card[1]==='song'?openSong(card[2]):openCatalog({kind:card[1] as 'album'|'artist',id:card[2],name:card[3]})}>{card[1]==='song'?'♫':card[1]==='album'?'专辑':'歌手'} · {card[3]}</button>{card[1]==='song'&&<button onClick={()=>play(card[2])}><RequestText id={card[2]}/></button>}</Flex>:<p className="open-room-chat-text">{message.content}</p>}
+              <span className="mp-chat-links"><button onClick={reply}>引用</button>{message.songId&&/^\d+$/.test(message.songId)&&<button onClick={()=>openSong(message.songId!)}>当时歌曲</button>} {!!message.reactions&&<button onClick={react}>👍 {message.reactions}</button>}</span>
+            </Box>
+          </Tooltip>;
+        })}
+      </Box>
+      {unread > 0 && <Button size="sm" variant="ghost" className="room-glass-button room-chat-unread" onClick={followLatest}>
+        {unread} 条新消息
+      </Button>}
+    </div>
+    <form className="open-room-chat-form" onSubmit={event => { event.preventDefault(); send(); }}>
+      <button type="button" disabled={!song} title="插入当前歌曲时间" aria-label="插入时间戳" onClick={()=>{
+        const sec=Math.floor(Number(document.querySelector('[aria-label="房间播放进度"]')?.getAttribute('aria-valuenow'))||0);
+        onDraft((Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+' '+(song?'《'+song.name+'》 ':'')+draft).slice(0,500))}}>◷</button>
+      <Input list="mp-mentions" size="sm" aria-label="聊天消息" placeholder="聊聊这首歌…" value={draft} maxLength={500} onChange={event => onDraft(event.target.value)} />
+      <datalist id="mp-mentions">{users.map(u=><option key={u.id} value={'@'+u.name+' '}/>)}</datalist>
+      <IconButton size="sm" variant="ghost" className="room-glass-button" aria-label="发送消息" type="submit"
+        icon={<ArrowForwardIcon />} isLoading={sending} isDisabled={!draft.trim()} />
+    </form>
+  </div>;
+}
+
+export function RoomPlaybackLists({ discover, seconds, replay, queue, start, paused, current, top, move, remove, history, onOpen }: {
+  discover:()=>void; seconds:number; replay: (id:string)=>Promise<void>;
+  queue: MusicOrderAction[]; start?: number; paused: boolean;
+  current?: Music;
+  top: (id: string) => void;
+  move: (id: string, targetId: string, after: boolean) => void;
+  remove: (id: string) => Promise<boolean>;
+  history: PlayedSong[];
+  onOpen: OpenCatalog;
+}) {
+  return <Tabs className="room-playback-lists" colorScheme="teal" isLazy lazyBehavior="keepMounted" variant="soft-rounded">
+    <MovingTabList fill labels={[`待播 ${queue.length}`, `已播 ${history.length}`]} />
+    <TabPanels pt={3}>
+      <TabPanel p={0}><Box className="room-list-scroll soft-scroll" aria-label="待播歌曲">
+        <MusicQueue discover={discover} seconds={seconds} start={start} paused={paused} queue={queue} current={current} top={top} move={move} remove={remove} onOpen={onOpen} />
+      </Box></TabPanel>
+      <TabPanel p={0}><Box className="room-list-scroll soft-scroll" aria-label="已播放歌曲">
+        <PlaybackHistory replay={replay} history={history} onOpen={onOpen} />
+      </Box></TabPanel>
     </TabPanels>
   </Tabs>;
-};
+}

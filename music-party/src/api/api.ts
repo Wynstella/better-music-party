@@ -1,13 +1,56 @@
-export async function getProfile(): Promise<User> {
-  const resp = await fetch("/api/profile");
-  const j = await resp.json();
-  return { name: j["name"], id: j["id"] };
+let pendingProfile: Promise<User> | undefined;
+
+export function getProfile(): Promise<User> {
+  if (pendingProfile) return pendingProfile;
+  const request = async () => {
+    const response = await fetch('/api/profile', { cache: 'no-store' });
+    if (!response.ok) throw new Error('访客信息加载失败');
+    return await response.json() as User;
+  };
+  const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined;
+  pendingProfile = Promise.resolve(locks ? locks.request('musicparty-profile', request) : request())
+    .finally(() => { pendingProfile = undefined; });
+  return pendingProfile;
 }
 
 export async function getMusicApis(): Promise<string[]> {
   const resp = await fetch("/api/musicservices");
   const j = await resp.json();
   return j;
+}
+
+export const MAX_LOCAL_TRACK_MB = 300;
+export async function enqueueLocalTrack(file: File, lyricFile?: File) {
+  if (!file.size || file.size > MAX_LOCAL_TRACK_MB * 1024 * 1024)
+    throw new Error(`单首音频须大于 0 且不超过 ${MAX_LOCAL_TRACK_MB} MB。`);
+  const headers: Record<string, string> = { 'X-Track-Filename': encodeURIComponent(file.name) };
+  let body: BodyInit = file;
+  if (lyricFile) {
+    if (!lyricFile.size || lyricFile.size > 128 * 1024) throw new Error('歌词文件须大于 0 且不超过 128 KB。');
+    const bytes = new Uint8Array(await lyricFile.arrayBuffer());
+    let lyrics: string;
+    if ((bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)) {
+      lyrics = new TextDecoder(bytes[0] === 0xff ? 'utf-16le' : 'utf-16be').decode(bytes);
+    } else {
+      try { lyrics = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
+      catch { lyrics = new TextDecoder('gb18030').decode(bytes); }
+    }
+    const form = new FormData();
+    form.append('lyrics', lyrics);
+    form.append('audio', file);
+    body = form;
+  } else {
+    headers['Content-Type'] = 'application/octet-stream';
+  }
+  const response = await fetch('/api/local-tracks', {
+    method: 'POST',
+    headers,
+    body,
+  });
+  if (response.ok) return;
+  const result = await response.json().catch(() => ({}));
+  throw new Error(result.message ?? (response.status === 413
+    ? '文件超过服务器的上传限制。' : '本地歌曲添加失败，请重试。'));
 }
 
 export async function searchUsers(
@@ -20,7 +63,8 @@ export async function searchUsers(
 }
 
 export async function bindAccount(identifier: string, apiName: string) {
-  return fetch(`/api/${apiName}/bind/${identifier}`);
+  const response = await fetch(`/api/${apiName}/bind/${encodeURIComponent(identifier)}`);
+  if (!response.ok) throw new Error('公开歌单绑定失败');
 }
 
 export async function startNeteaseQrLogin(): Promise<{ image: string }> {
@@ -35,7 +79,10 @@ export async function pollNeteaseQrLogin(): Promise<{ state: string; name?: stri
   return response.json();
 }
 
-export async function getNeteaseVisitorLoginStatus(): Promise<{ authenticated: boolean }> {
+export const setListeningSync = (account: string, enabled: boolean) =>
+  visitorRequest<{ syncEnabled: boolean }>('listening-sync', 'POST', undefined, JSON.stringify({ account, enabled }));
+
+export async function getNeteaseVisitorLoginStatus(): Promise<{ authenticated: boolean; account?: string; syncEnabled?: boolean }> {
   const response = await fetch("/api/neteasecloudmusic/visitor");
   if (!response.ok) throw new Error("查询网易云绑定状态失败。");
   return response.json();
@@ -58,6 +105,8 @@ async function visitorRequest<T>(path: string, method = 'GET', signal?: AbortSig
 }
 export const getNeteaseFavoriteStatus = (id: string, signal?: AbortSignal) => visitorRequest<{ liked: boolean }>(`like/${encodeURIComponent(id)}`, 'GET', signal);
 export const getNeteaseFavorites = (signal?: AbortSignal) => visitorRequest<{ ids: string[] }>('favorites', 'GET', signal);
+export const getAlbumSubscription = (id: string, signal: AbortSignal) => visitorRequest<boolean>(`album/${encodeURIComponent(id)}/subscription`, 'GET', signal);
+export const subscribeAlbum = async (id: string) => { await visitorRequest(`album/${encodeURIComponent(id)}/subscription`, 'POST'); };
 export const getArtistFollowStatus = (id: string, signal?: AbortSignal) => visitorRequest<{ followed: boolean }>(`artist/${encodeURIComponent(id)}/follow`, 'GET', signal);
 export const followNeteaseArtist = (id: string) => visitorRequest<{ followed: boolean }>(`artist/${encodeURIComponent(id)}/follow`, 'POST');
 
@@ -68,7 +117,9 @@ export interface DailyRecommendations { date: string; songs: SearchSong[]; }
 export const getNeteaseDailyRecommendations = (signal?: AbortSignal) =>
   visitorRequest<DailyRecommendations>('daily', 'GET', signal);
 export const getDownloadLibrary = (signal?: AbortSignal) => visitorRequest<{ ids: string[]; tracks: Pick<Music, 'name' | 'artists' | 'album'>[] }>('downloads', 'GET', signal);
-export const downloadNeteaseSongs = (ids: string[]) => visitorRequest<{ count: number; path: string }>('download', 'POST', undefined, JSON.stringify(ids));
+export type DownloadJob = {id:string; name:string; stage:string; error?:string};
+export const downloadJobs = (signal?:AbortSignal) => visitorRequest<DownloadJob[]>('jobs','GET',signal);
+export const downloadNeteaseSongs = (ids: string[]) => visitorRequest<{ count: number }>('download', 'POST', undefined, JSON.stringify(ids));
 export const getDailyHistoryDates = (signal: AbortSignal) => visitorRequest<string[]>('daily/history', 'GET', signal);
 export const getDailyHistorySongs = (date: string, signal: AbortSignal) => visitorRequest<DailyRecommendations>(`daily/history/${encodeURIComponent(date)}`, 'GET', signal);
 export interface ArtistReference { id: string; name: string; }
@@ -104,10 +155,11 @@ export async function searchNeteaseSongs(keyword: string, offset = 0, signal?: A
 export async function getPlayableMusic(
   id: string,
   apiName: string,
-  quality: AudioQuality
+  quality: AudioQuality,
+  signal?: AbortSignal
 ): Promise<{ url: string; quality: AudioQuality }> {
   const response = await fetch(
-    `/api/${apiName}/playable/${encodeURIComponent(id)}?quality=${encodeURIComponent(quality)}`
+    `/api/${apiName}/playable/${encodeURIComponent(id)}?quality=${encodeURIComponent(quality)}`, { signal }
   );
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.message ?? '切换音质失败。');
@@ -162,6 +214,7 @@ export interface Playlist {
 }
 
 export interface Music {
+  durationMs?: number;
   id: string;
   name: string;
   artists: string[];

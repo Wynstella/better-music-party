@@ -1,12 +1,11 @@
+import { ModalContent, WindowOverlay } from './windowmotion';
 import {
   Button,
-  Drawer,
-  DrawerBody,
-  DrawerCloseButton,
-  DrawerContent,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerOverlay,
+  Modal,
+  ModalBody,
+  ModalCloseButton,
+  ModalFooter,
+  ModalHeader,
   Flex,
   Input,
   useDisclosure,
@@ -28,18 +27,18 @@ export const QQMusicBinder = (props: {}) => {
       <Button ref={btnRef} colorScheme='teal' onClick={onOpen}>
         绑定 QQ 音乐账号
       </Button>
-      <Drawer
+      <Modal
         isOpen={isOpen}
-        placement='left'
+        isCentered scrollBehavior="inside" size="lg"
         onClose={onClose}
         finalFocusRef={btnRef}
       >
-        <DrawerOverlay />
-        <DrawerContent>
-          <DrawerCloseButton />
-          <DrawerHeader>搜索并绑定你的账号</DrawerHeader>
+        <WindowOverlay />
+        <ModalContent className="party-subwindow" origin={btnRef}>
+          <ModalCloseButton aria-label="关闭账号绑定" />
+          <ModalHeader>搜索并绑定你的账号</ModalHeader>
 
-          <DrawerBody>
+          <ModalBody>
             <Flex>
               <Input
                 flex={1}
@@ -64,15 +63,15 @@ export const QQMusicBinder = (props: {}) => {
                 绑定
               </Button>
             </Flex>
-          </DrawerBody>
+          </ModalBody>
 
-          <DrawerFooter>
+          <ModalFooter>
             <Button variant='outline' mr={3} onClick={onClose}>
               取消
             </Button>
-          </DrawerFooter>
-        </DrawerContent>
-      </Drawer>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
     </>
   );
 };

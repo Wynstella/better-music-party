@@ -1,0 +1,13 @@
+services:
+  qqmusicapi:
+    build:
+      context: .
+      dockerfile: Dockerfile-qqmusicapi
+  backend:
+    environment:
+      MusicApi__QQMusic__Enabled: "true"
+      MusicApi__QQMusic__ApiServerUrl: "http://qqmusicapi:3300"
+      MusicApi__QQMusic__Cookie: "${MUSICPARTY_QQ_COOKIE:?Set the room owner's QQ Music cookie}"
+    depends_on:
+      qqmusicapi:
+        condition: service_started

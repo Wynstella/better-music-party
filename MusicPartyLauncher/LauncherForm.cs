@@ -8,7 +8,7 @@ using MusicParty.Desktop;
 
 namespace MusicPartyLauncher;
 
-internal sealed class LauncherForm : Form
+internal sealed partial class LauncherForm : Form
 {
     private readonly TextBox _cookie = new();
     private readonly TextBox _sakuraPath = new();
@@ -30,7 +30,7 @@ internal sealed class LauncherForm : Form
 
     public LauncherForm(bool autoStart = false, bool localDesktop = false)
     {
-        Text = "Better Music Party · 更好的一起听 · beta2.0";
+        Text = "Better Music Party · 更好的一起听 · beta3.0";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(800, 850);
         MinimumSize = new Size(780, 700);
@@ -72,7 +72,7 @@ internal sealed class LauncherForm : Form
         };
         var subtitle = new Label
         {
-            Text = "更好的一起听 · beta2.0 · 多人同步听歌与 SakuraFrp",
+            Text = "更好的一起听 · beta3.0 · 多人同步听歌与 SakuraFrp",
             ForeColor = Color.FromArgb(91, 108, 101),
             AutoSize = true,
             Location = new Point(26, 48)
@@ -82,7 +82,12 @@ internal sealed class LauncherForm : Form
         _status.ForeColor = Color.FromArgb(91, 108, 101);
         _status.Anchor = AnchorStyles.Top | AnchorStyles.Right;
         _status.Location = new Point(670, 30);
-        header.Controls.AddRange([title, subtitle, _status]);
+        var versions = MakeButton("版本与回退", 516, 24, 118, 34);
+        versions.Anchor = AnchorStyles.Top | AnchorStyles.Right;
+        versions.Click += (_,_) => ShowVersions();
+        header.Controls.AddRange([title, subtitle, _status, versions]);
+        _versionSubtitle = subtitle;
+        RefreshVersion();
         var content = new Panel
         {
             Location = new Point(0, 84),
@@ -261,14 +266,15 @@ internal sealed class LauncherForm : Form
                 if (IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners().Any(endpoint => endpoint.Port == port))
                     throw new InvalidOperationException($"端口 {port} 已被占用。请先关闭旧的 MusicParty 服务再启动，避免加载旧版页面。");
             var packaged = File.Exists(Path.Combine(root, "release.json"));
-            var webDirectory = Path.Combine(root, packaged ? "web" : "music-party");
+            var releaseRoot = packaged && PreviousSelected ? PreviousRoot : root;
+            var webDirectory = Path.Combine(releaseRoot, packaged ? "web" : "music-party");
             ApplyPendingWebBuild(webDirectory);
             var webPath = Path.Combine(webDirectory, ".next", "BUILD_ID");
-            var backendDirectory = Path.Combine(root, packaged ? "backend" : "MusicParty");
+            var backendDirectory = Path.Combine(releaseRoot, packaged ? "backend" : "MusicParty");
             if (!packaged) ApplyPendingBackendBuild(backendDirectory);
-            BackendBuildValidation.Validate(packaged ? backendDirectory : Path.Combine(backendDirectory, "bin", "Release", "net6.0"));
+            BackendBuildValidation.Validate(packaged ? backendDirectory : Path.Combine(backendDirectory, BackendBuildPath));
             var backendPath = packaged ? Path.Combine(backendDirectory, "MusicParty.exe")
-                : Path.Combine(backendDirectory, "bin", "Release", "net6.0", "MusicParty.dll");
+                : Path.Combine(backendDirectory, BackendBuildPath, "MusicParty.dll");
             if (!File.Exists(webPath) || !File.Exists(backendPath))
                 throw new InvalidOperationException("项目构建文件不完整。请重新运行项目构建，或使用完整的 MusicParty 文件夹。");
 
@@ -277,7 +283,8 @@ internal sealed class LauncherForm : Form
             var api = packaged
                 ? StartCommand(Path.Combine(root, "netease"), node, "node_modules/NeteaseCloudMusicApi/app.js",
                     new Dictionary<string, string> { ["PORT"] = "3002", ["HOST"] = "127.0.0.1" }, "网易云 API")
-                : StartCommand(root, "npx.cmd", "--yes NeteaseCloudMusicApi@4.32.0", new Dictionary<string, string> { ["PORT"] = "3002", ["HOST"] = "127.0.0.1" }, "网易云 API");
+                : StartCommand(root, node, "scripts/netease-provider/start.cjs",
+                    new Dictionary<string, string> { ["PORT"] = "3002", ["HOST"] = "127.0.0.1" }, "网易云 API");
             await WaitForServiceAsync("http://127.0.0.1:3002", api, 180, "网易云 API");
 
             var frontend = StartCommand(webDirectory, node,
@@ -292,6 +299,7 @@ internal sealed class LauncherForm : Form
                 ["MusicApi__NeteaseCloudMusic__ApiServerUrl"] = "http://127.0.0.1:3002",
                 ["MusicApi__NeteaseCloudMusic__Cookie"] = _cookie.Text,
                 ["RoomOwnerNeteaseUserId"] = await GetOwnerNeteaseUserIdAsync(_cookie.Text),
+                ["VisualFFmpeg"] = Path.Combine(root,"runtime","ffmpeg.exe"),
                 ["MusicFlowPath"] = ResolveMusicFlowPath(root, packaged),
                 ["MusicDownloadPath"] = @"E:\Music",
                 ["MusicApi__QQMusic__Enabled"] = "false",
@@ -300,7 +308,7 @@ internal sealed class LauncherForm : Form
                 ["ASPNETCORE_URLS"] = "http://127.0.0.1:5000"
             };
             var backend = StartCommand(backendDirectory, packaged ? backendPath : "dotnet.exe",
-                packaged ? "" : "bin/Release/net6.0/MusicParty.dll", env, "MusicParty 后端");
+                packaged ? "" : Path.Combine(BackendBuildPath, "MusicParty.dll"), env, "MusicParty 后端");
             await WaitForServiceAsync("http://127.0.0.1:5000/Api/MusicServices", backend, 90, "MusicParty 后端");
 
             SaveOwnerCookie(_cookie.Text);
@@ -425,13 +433,15 @@ internal sealed class LauncherForm : Form
         }
     }
 
+    private static readonly string BackendBuildPath = Path.Combine("bin", "Release", "net10.0");
+
     private sealed record PendingBuild(string BuildId);
 
     private void ApplyPendingBackendBuild(string backendDirectory)
     {
         var marker = Path.Combine(backendDirectory, "pending-room-build.json");
         if (!File.Exists(marker)) return;
-        var active = Path.Combine(backendDirectory, "bin", "Release", "net6.0");
+        var active = Path.Combine(backendDirectory, BackendBuildPath);
         var pending = active + "-room-update";
         var assembly = Path.Combine(pending, "MusicParty.dll");
         var expected = JsonSerializer.Deserialize<PendingBuild>(File.ReadAllText(marker));
@@ -637,7 +647,8 @@ internal sealed class LauncherForm : Form
 
     private void AppendLog(string value)
     {
-        if (IsDisposed) return;
+        if (IsDisposed || value.StartsWith("网易云 API:", StringComparison.Ordinal) ||
+            System.Text.RegularExpressions.Regex.IsMatch(value, @"cookie|music_u|music_a|authorization|csrf|token|set-cookie", System.Text.RegularExpressions.RegexOptions.IgnoreCase)) return;
         if (InvokeRequired) { BeginInvoke(() => AppendLog(value)); return; }
         _log.AppendText($"[{DateTime.Now:HH:mm:ss}] {value}{Environment.NewLine}");
         if (_log.Lines.Length > 180)

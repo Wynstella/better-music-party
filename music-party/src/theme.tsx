@@ -2,12 +2,12 @@ import { Box, Button, ChakraProvider, extendTheme, Flex, Text, useColorMode } fr
 import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from 'react';
 import { readableInk } from './utils/covercolor';
 
-const DEFAULT_COLOR = '#347e69';
+const DEFAULT_COLOR = '#24997a';
 const STORAGE_KEY = 'music-party.theme-color';
 const presets = [
-  { name: '松石绿', color: DEFAULT_COLOR }, { name: '海盐蓝', color: '#387db3' },
-  { name: '鸢尾紫', color: '#7962b8' }, { name: '落日橘', color: '#b96a39' },
-  { name: '玫瑰粉', color: '#b65478' }, { name: '石墨灰', color: '#64717f' },
+  { name: '松石绿', color: DEFAULT_COLOR }, { name: '海盐蓝', color: '#2788d8' },
+  { name: '鸢尾紫', color: '#7e5ad8' }, { name: '落日橘', color: '#df6a26' },
+  { name: '玫瑰粉', color: '#d8487d' }, { name: '石墨灰', color: '#566e87' },
 ];
 const ThemeColor = createContext({ color: DEFAULT_COLOR, setColor: (_color: string) => {} });
 const validColor = (value: string) => /^#[0-9a-f]{6}$/i.test(value);
@@ -48,12 +48,12 @@ export function PartyThemeProvider({ children }: { children: ReactNode }) {
     root.style.setProperty('--accent-line', shades[100]);
   }, [shades]);
   const theme = useMemo(() => extendTheme({
-    fonts: { heading: '"PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif', body: '"PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif' },
+    fonts: { heading: 'var(--font-display)', body: 'var(--font-ui)' },
     colors: { teal: shades },
     config: { initialColorMode: 'light', useSystemColorMode: false },
     styles: { global: { body: { bg: 'chakra-body-bg', color: 'chakra-body-text' } } },
     components: {
-      Button: { baseStyle: { borderRadius: '12px', fontWeight: 600, transition: 'all 180ms ease', _active: { transform: 'scale(.97)' } },
+      Button: { baseStyle: { borderRadius: '12px', fontWeight: 600 },
         variants: { soft: { bg: "var(--accent-soft)", color: "var(--accent)", _hover: { bg: "var(--accent-line)" } } } },
       Input: { baseStyle: { field: { borderRadius: '12px' } } },
       Select: { baseStyle: { field: { borderRadius: '10px' } } },

@@ -1,0 +1,13 @@
+{
+  "name": "better-music-party-netease",
+  "version": "1.0.0-beta.2",
+  "private": true,
+  "dependencies": {
+    "NeteaseCloudMusicApi": "4.34.1"
+  },
+  "overrides": {
+    "get-uri@6": {
+      "basic-ftp": "6.2.6"
+    }
+  }
+}

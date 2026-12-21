@@ -11,6 +11,8 @@ internal sealed class AudioForm : Form
     private readonly System.Windows.Forms.Timer _timer = new() { Interval = 1000 };
     private readonly TrayLifetime _tray;
     private bool _ready;
+    private bool _closing;
+    private bool _stopped;
 
     public AudioForm(string directory, bool localRoom = false, bool background = false)
     {
@@ -21,6 +23,7 @@ internal sealed class AudioForm : Form
         BackColor = Color.FromArgb(246, 248, 247);
         _tray = new TrayLifetime(this, "音趴 · 本地音频", OpenLocalRoom, () => RestartApplication());
         _host = new AudioHost(directory);
+        var taskbar = new TaskbarPlayer(_host.Taskbar);
         _host.LocalPairingCompleted += () => BeginInvoke(new Action(() => { RefreshState(); _tray.Hide(); }));
         var layout = new FlowLayoutPanel { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown,
             WrapContents = false, Padding = new Padding(24), AutoScroll = true };
@@ -54,13 +57,33 @@ internal sealed class AudioForm : Form
         {
             try
             {
-                await _host.StartAsync(); _ready = true; _timer.Start(); RefreshState();
+                await _host.StartAsync();
+                if (_closing) return;
+                _ready = true; _timer.Start(); RefreshState();
                 if (localRoom) OpenLocalRoom();
                 else if (background) _tray.Hide();
             }
+            catch (Exception) when (_closing) { }
             catch (Exception ex) { MessageBox.Show(this, "音频助手启动失败：" + ex.Message); _tray.Exit(); }
         };
-        FormClosed += (_, _) => { _timer.Stop(); _timer.Dispose(); _host.Dispose(); _tray.Dispose(); };
+        // TrayLifetime handles ordinary minimize-to-tray first. Keep the message pump
+        // alive while Kestrel and pending mpv commands drain on a worker thread.
+        FormClosing += async (_, e) =>
+        {
+            if (e.Cancel || _stopped) return;
+            e.Cancel = true;
+            if (_closing) return;
+            _closing = true;
+            taskbar.Dispose();
+            _timer.Stop();
+            Hide();
+            await Task.Yield();
+            try { await _host.ShutdownAsync().WaitAsync(TimeSpan.FromSeconds(3)); }
+            catch (Exception ex) { Debug.WriteLine(ex); }
+            _stopped = true;
+            Close();
+        };
+        FormClosed += (_, _) => { taskbar.Dispose(); _timer.Dispose(); _tray.Dispose(); };
         RefreshState();
     }
 

@@ -1,10 +1,11 @@
+import {PlayedSong} from '../api/musichub';
 import { SearchIcon } from '@chakra-ui/icons';
 import { Box, Button, Flex, Input, InputGroup, InputLeftElement, Skeleton, Stack, Text } from '@chakra-ui/react';
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { searchNeteaseSongs, SearchSong } from '../api/api';
 import { OpenCatalog, SongRows } from './songrows';
 
-export const MusicSelector = ({ enabled, enqueue, onOpen }: { enabled: boolean; enqueue: (id: string) => Promise<void>; onOpen: OpenCatalog }) => {
+export const MusicSelector = ({ enabled, enqueue, onOpen, recent }: { recent:PlayedSong[]; enabled: boolean; enqueue: (id: string) => Promise<void>; onOpen: OpenCatalog }) => {
   const [keyword, setKeyword] = useState('');
   const [query, setQuery] = useState('');
   const [songs, setSongs] = useState<SearchSong[]>([]);
@@ -61,9 +62,11 @@ export const MusicSelector = ({ enabled, enqueue, onOpen }: { enabled: boolean; 
     return () => observer.disconnect();
   }, [hasMore, loading, error, query, load]);
 
+  const picks=recent.filter((x,i)=>x.serviceName==='NeteaseCloudMusic'&&recent.findIndex(y=>y.music.id===x.music.id)===i).slice(0,12);
+  const idle=enabled&&!query&&!loading&&!error&&!songs.length&&picks.length>0;
   const submit = (e: FormEvent) => { e.preventDefault(); if (enabled) void load(keyword.trim(), true); };
 
-  return <Box>
+  return <Box className="room-music-selector">
     <form onSubmit={submit}>
       <Flex gap={2}>
         <InputGroup size="lg">
@@ -75,13 +78,13 @@ export const MusicSelector = ({ enabled, enqueue, onOpen }: { enabled: boolean; 
       </Flex>
     </form>
     <Flex justify="space-between" mt={4} mb={2} fontSize="xs" color="gray.500">
-      <Text>{query ? `搜索「${query}」` : '网易云音乐 · 把喜欢的歌分享给房间'}</Text>
+      <Text>{query ? `搜索「${query}」` : idle?'最近听过':'网易云音乐 · 把喜欢的歌分享给房间'}</Text>
       {songs.length > 0 && <Text>{songs.length} 首结果</Text>}
     </Flex>
-    <Box ref={list} maxH="440px" overflowY="auto" className="soft-scroll" aria-label="搜索结果" aria-busy={loading}>
-      <SongRows songs={songs} enqueue={enqueue} onOpen={onOpen} />
+    <Box ref={list} maxH="440px" overflowY="auto" className="room-search-results soft-scroll" aria-label="搜索结果" aria-busy={loading}>
+      <SongRows songs={idle?picks.map(({music})=>({...music,duration:music.durationMs??0,album:music.album??''})):songs} enqueue={enqueue} onOpen={onOpen} showFavorites />
       {loading && <Stack spacing={3} py={3}>{[0, 1, 2].map(n => <Skeleton key={n} height="54px" borderRadius="12px" />)}</Stack>}
-      {!loading && !error && songs.length === 0 && <Box className="empty-state" py={8}>
+      {!loading && !error && !idle && songs.length === 0 && <Box className="empty-state" py={8}>
         <SearchIcon boxSize={6} mb={3} color="teal.400" />
         <Text fontWeight="600">{!enabled ? '网易云音乐暂未启用' : query ? '没有找到这首歌' : '下一首，听你的'}</Text>
         <Text fontSize="sm" mt={2} color="gray.500">{query ? '试试缩短关键词，或搜索歌手名字' : '输入歌名或歌手，在结果中直接点歌'}</Text>

@@ -70,9 +70,9 @@ public class BilibiliApi : IMusicApi
         return true;
     }
 
-    public async Task<Music> GetMusicByIdAsync(string id)
+    public async Task<Music> GetMusicByIdAsync(string id, CancellationToken cancellationToken = default)
     {
-        var resp = await _http.GetStringAsync($"https://api.bilibili.com/x/web-interface/view?bvid={id}");
+        var resp = await _http.GetStringAsync($"https://api.bilibili.com/x/web-interface/view?bvid={Uri.EscapeDataString(id)}", cancellationToken);
         var j = JsonSerializer.Deserialize<BVQueryJson.RootObject>(resp);
         if (j is null || j.code != 0 || j.data is null)
             throw new Exception($"Unable to get playable music, message: {resp}");
@@ -84,18 +84,17 @@ public class BilibiliApi : IMusicApi
         throw new NotImplementedException();
     }
 
-    public async Task<PlayableMusic> GetPlayableMusicAsync(Music music)
+    public async Task<PlayableMusic> GetPlayableMusicAsync(Music music, CancellationToken cancellationToken = default)
     {
         var ids = music.Id.Split(',');
         var resp = await _http.GetStringAsync(
-            $"https://api.bilibili.com/x/player/playurl?bvid={ids[0]}&cid={ids[1]}&fnval=16");
+            $"https://api.bilibili.com/x/player/playurl?bvid={ids[0]}&cid={ids[1]}&fnval=16", cancellationToken);
         var j = JsonSerializer.Deserialize<PlayUrlJson.RootObject>(resp);
         if (j is null || j.code != 0 || j.data is null)
             throw new Exception($"Unable to get playable music, message: {resp}");
 
         return new PlayableMusic(music)
         {
-            Url = $"/musicproxy?timestamp={DateTimeOffset.Now.ToUnixTimeSeconds()}",
             Length = j.data.dash.duration * 1000,
             NeedProxy = true, TargetUrl = j.data.dash.audio.OrderByDescending(x => x.id).First().baseUrl,
             Referer = "https://www.bilibili.com"

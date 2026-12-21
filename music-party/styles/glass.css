@@ -4,11 +4,10 @@
 .ambient-fallback { position: absolute; inset: -12%; transform: rotate(var(--scene-rotation)); filter: blur(6px); background: radial-gradient(ellipse at 15% 25%, var(--scene-1), transparent 65%), radial-gradient(ellipse at 85% 75%, var(--scene-2), transparent 65%), radial-gradient(ellipse at 70% 10%, var(--scene-3), transparent 60%), var(--scene-4); }
 .ambient-mesh { position: absolute !important; inset: -24px; }
 .ambient-mesh canvas { display: block; width: 100%; height: 100%; }
-.ambient-incoming { animation: atmosphere-arrive 1200ms ease both; }
-@keyframes atmosphere-arrive { from { opacity: 0; } to { opacity: 1; } }
 .party-app { position: relative; z-index: 1; background: transparent; }
 .party-header { background: #ffffff30; border-bottom-color: #ffffff36; backdrop-filter: blur(14px) saturate(1.1); -webkit-backdrop-filter: blur(14px) saturate(1.1); }
 .glass {
+  --m-blur: calc(var(--l-blur, 3) * var(--party-blur-scale, 1));
   --u: 1px; --density: .32; --l-k: .68; --l-thin: .025; --l-dense: .11; --l-blur: 3;
   --l-sat: 1.28; --l-bri: 1.015; --l-catch: .28; --l-bevel: .32; --l-shadow: .78;
   --d-k: .72; --d-thin: .1; --d-dense: .22; --d-blur: 3;
@@ -106,7 +105,6 @@ html[data-theme=dark] .chakra-drawer__content { background: #192231; }
   .immersive-player.glass { --radius: 22; --floor: .09; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .ambient-incoming { animation: none; }
 }
 @media (prefers-reduced-transparency: reduce) {
   .surface.glass, .immersive-player.glass, .chakra-modal__content.glass {

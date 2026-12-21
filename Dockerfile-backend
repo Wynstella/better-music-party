@@ -1,10 +1,19 @@
-FROM bitnami/dotnet-sdk:6
-COPY ./MusicParty /src/MusicParty
-COPY ./MusicApiContract /src/MusicApiContract
-COPY ./NeteaseCloudMusicApi /src/NeteaseCloudMusicApi
-COPY ./QQMusicApi /src/QQMusicApi
-COPY ./BilibiliApi /src/BilibiliApi
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
-RUN dotnet build -c release -o /build MusicParty
-WORKDIR /build
-ENTRYPOINT [ "dotnet" , "MusicParty.dll" , "--urls" , "http://0.0.0.0:5000" ]
+COPY Directory.Build.props ./
+COPY MusicParty ./MusicParty
+COPY MusicApiContract ./MusicApiContract
+COPY NeteaseCloudMusicApi ./NeteaseCloudMusicApi
+COPY QQMusicApi ./QQMusicApi
+COPY BilibiliApi ./BilibiliApi
+RUN dotnet publish MusicParty/MusicParty.csproj -c Release -o /publish
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+ENV ASPNETCORE_URLS=http://0.0.0.0:5000
+EXPOSE 5000
+COPY --from=build /publish ./
+COPY scripts/docker-backend-entrypoint.sh ./
+RUN sed -i 's/\r$//' docker-backend-entrypoint.sh
+ENTRYPOINT ["sh", "/app/docker-backend-entrypoint.sh"]
+CMD ["dotnet", "MusicParty.dll"]

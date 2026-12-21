@@ -1,0 +1,20 @@
+<Project>
+  <PropertyGroup>
+    <MusicPartyMinimumWindowsRuntimeVersion>10.0.16</MusicPartyMinimumWindowsRuntimeVersion>
+  </PropertyGroup>
+
+  <Target Name="SetMinimumWindowsPublishRuntime" BeforeTargets="ProcessFrameworkReferences"
+          Condition="'$(_IsPublishing)' == 'true' And '$(SelfContained)' == 'true' And '$(RuntimeIdentifier)' == 'win-x64'
+                     And '$(TargetFrameworkIdentifier)' == '.NETCoreApp' And '$(TargetFrameworkVersion)' == 'v10.0'
+                     And '$(RuntimeFrameworkVersion)' == ''
+                     And ('$(MSBuildProjectName)' == 'MusicParty' Or '$(MSBuildProjectName)' == 'MusicPartyLauncher' Or '$(MSBuildProjectName)' == 'MusicParty.Audio')">
+    <ItemGroup>
+      <_WindowsPublishFramework Include="@(KnownFrameworkReference)"
+                               Condition="'%(KnownFrameworkReference.Identity)' == 'Microsoft.NETCore.App' And '%(KnownFrameworkReference.TargetFramework)' == 'net10.0'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_SdkWindowsPublishRuntime>@(_WindowsPublishFramework->'%(LatestRuntimeFrameworkVersion)')</_SdkWindowsPublishRuntime>
+      <RuntimeFrameworkVersion Condition="'$(_SdkWindowsPublishRuntime)' != '' And $([MSBuild]::VersionLessThan('$(_SdkWindowsPublishRuntime)', '$(MusicPartyMinimumWindowsRuntimeVersion)'))">$(MusicPartyMinimumWindowsRuntimeVersion)</RuntimeFrameworkVersion>
+    </PropertyGroup>
+  </Target>
+</Project>

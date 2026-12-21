@@ -7,7 +7,7 @@
 .concert .concert-grid { flex:1; min-height:0; display:grid; grid-template-columns:minmax(180px,.8fr) minmax(0,1.28fr); align-items:center; gap:clamp(24px,6vw,110px); width:min(100%,1600px); margin:auto; padding:clamp(30px,5vw,90px); }
 .concert-info { min-width:0; width:min(100%,53vh); justify-self:center; }
 .concert-art { aspect-ratio:1; border-radius:5%; overflow:hidden; box-shadow:0 24px 60px #0005; }
-.concert-title { margin:clamp(13px,2.5vh,32px) 0; }
+.concert-title { font-family:var(--font-display); margin:clamp(13px,2.5vh,32px) 0; }
 .concert-title .music-text-link { color:inherit; }
 .concert-transport { font-variant-numeric:tabular-nums; }
 .concert-transport button:not(.main-play-button){color:var(--concert-ink);background:var(--concert-control);}

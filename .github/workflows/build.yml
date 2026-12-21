@@ -8,6 +8,10 @@ permissions:
 jobs:
   build:
     runs-on: windows-latest
+    env:
+      NuGetAudit: 'true'
+      NuGetAuditMode: all
+      WarningsAsErrors: NU1903;NU1904
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -16,12 +20,45 @@ jobs:
       - run: npm install -g pnpm@11.21.0
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: |
-            6.0.x
-            10.0.x
+          dotnet-version: '10.0.x'
       - run: pnpm install --frozen-lockfile
         working-directory: music-party
+      - name: Audit production frontend dependencies
+        run: pnpm audit --prod --audit-level=high
+        working-directory: music-party
+      - name: Audit production NetEase API dependencies
+        shell: pwsh
+        run: |
+          $provider = Join-Path $env:RUNNER_TEMP 'musicparty-netease-audit'
+          New-Item -ItemType Directory -Path $provider | Out-Null
+          Copy-Item -LiteralPath 'scripts/netease-provider/package.json','scripts/netease-provider/package-lock.json' -Destination $provider
+          npm ci --prefix $provider --omit=dev --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm audit --prefix $provider --omit=dev --audit-level=high
+          exit $LASTEXITCODE
       - run: pnpm build
         working-directory: music-party
+      - run: node --test tools/playback-clock.test.cjs tools/HistoryChecks/queue-protocol.test.cjs
+      - name: Install Playwright and Chromium
+        shell: pwsh
+        run: |
+          $checks = Join-Path $env:RUNNER_TEMP 'musicparty-browser'
+          npm install --prefix $checks --no-save playwright@1.58.2
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $playwright = Join-Path $checks 'node_modules/playwright'
+          node (Join-Path $playwright 'cli.js') install chromium
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "MUSICPARTY_PLAYWRIGHT=$playwright" >> $env:GITHUB_ENV
+      - name: Verify playback and room interactions in Chromium
+        run: node tools/verify-room-playback.cjs
       - run: dotnet build MusicParty/MusicParty.csproj -c Release
       - run: dotnet build MusicPartyLauncher/MusicPartyLauncher.csproj -c Release
+      - run: dotnet run --project tools/HistoryChecks -c Release
+      - run: dotnet run --project tools/DailyChecks -c Release
+      - run: dotnet run --project tools/AudioChecks -c Release
+      - run: dotnet run --project tools/AudioRestartChecks -c Release
+      - run: dotnet run --project tools/DesktopChecks -c Release
+      - run: dotnet run --project tools/BuildChecks -c Release
+      - run: dotnet run --project tools/ProxyChecks -c Release
+      - name: Verify SignalR playback with two local browser clients
+        run: node tools/verify-live-room.cjs

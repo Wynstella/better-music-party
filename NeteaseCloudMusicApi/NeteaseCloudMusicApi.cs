@@ -2,19 +2,17 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using QRCoder;
-using SixLabors.ImageSharp;
-using SixLabors.ImageSharp.PixelFormats;
-using ZXing.ImageSharp;
 using System;
 using System.Net;
 using System.Collections.Concurrent;
 using System.Net.Http.Json;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 
 namespace MusicParty.MusicApi.NeteaseCloudMusic;
 
-public class NeteaseCloudMusicApi : IMusicApi
+public partial class NeteaseCloudMusicApi : IMusicApi
 {
     private readonly HttpClient _http = new HttpClient(new HttpClientHandler() { UseCookies = false });
     private readonly HttpClient _visitorHttp = new(new HttpClientHandler() { UseCookies = false });
@@ -25,7 +23,10 @@ public class NeteaseCloudMusicApi : IMusicApi
     private readonly string _cookie;
 
     private readonly string _password;
-    private readonly ConcurrentDictionary<string, (string Key, DateTime Created)> _visitorQrKeys = new();
+    private static readonly TimeSpan VisitorQrLifetime = TimeSpan.FromMinutes(10);
+    private readonly ConcurrentDictionary<string, VisitorQrSession> _visitorQrKeys = new();
+    private long _visitorQrGeneration;
+    private long _lastQrSweep;
 
     public NeteaseCloudMusicApi(string url, string phoneNo, string cookie, string password)
     {
@@ -114,7 +115,9 @@ public class NeteaseCloudMusicApi : IMusicApi
 
     private string GetCookieEncoded()
     {
-        var cookie = _http.DefaultRequestHeaders.GetValues("Cookie").First();
+        // Standalone public metadata lookup has no account session.
+        if (!_http.DefaultRequestHeaders.TryGetValues("Cookie", out var cookies)) return "";
+        var cookie = cookies.First();
         return WebUtility.UrlEncode(cookie);
     }
 
@@ -137,62 +140,50 @@ public class NeteaseCloudMusicApi : IMusicApi
     {
         var keyJson = _http.GetStringAsync(url + $"/login/qr/key?realIP=183.232.239.22&timestamp={GetTimestamp()}").Result;
         var key = JsonNode.Parse(keyJson)!["data"]!["unikey"]!.GetValue<string>();
-        var qr = _http.GetStringAsync(url + $"/login/qr/create?realIP=183.232.239.22&key={key}&qrimg=true").Result;
-        var qrimg = JsonNode.Parse(qr)!["data"]!["qrimg"]!.GetValue<string>();
+        var escapedKey = Uri.EscapeDataString(key);
+        var qr = _http.GetStringAsync(url + $"/login/qr/create?realIP=183.232.239.22&key={escapedKey}&timestamp={GetTimestamp()}").Result;
+        var qrUrl = JsonNode.Parse(qr)?["data"]?["qrurl"]?.GetValue<string>();
+        if (string.IsNullOrWhiteSpace(qrUrl)) throw new LoginException("NetEase did not return a QR login URL.");
         Console.WriteLine("Scan your QR code:");
-        PrintQRCode(qrimg);
+        PrintQRCode(qrUrl);
         while (true)
         {
             Task.Delay(3000).Wait();
-            var req = _http.GetAsync(url + $"/login/qr/check?realIP=183.232.239.22&key={key}&timestamp={GetTimestamp()}").Result;
+            using var req = _http.GetAsync(url + $"/login/qr/check?realIP=183.232.239.22&key={escapedKey}&timestamp={GetTimestamp()}").Result;
             var code = JsonNode.Parse(req.Content.ReadAsStringAsync().Result)!["code"]!.GetValue<int>();
             if (code == 800)
                 throw new Exception("Timeout.");
             if (code == 803)
-            {
-                return req.Headers.GetValues("Set-Cookie");
-            }
+                return req.Headers.GetValues("Set-Cookie").ToArray();
         }
     }
 
-    private void PrintQRCode(string base64)
+    private static void PrintQRCode(string qrUrl)
     {
-        var bytes = Convert.FromBase64String(base64[22..]);
-        var reader = new BarcodeReader<Rgba32>();
-        var result = reader.Decode(Image.Load<Rgba32>(bytes));
-        var g = new QRCodeGenerator();
-        var qrdata = g.CreateQrCode(result.Text, QRCodeGenerator.ECCLevel.L);
-        var qrcode = new AsciiQRCode(qrdata);
-        var graph = qrcode.GetGraphic(1, "A", "B", false);
-        foreach (var c in graph)
+        using var generator = new QRCodeGenerator();
+        using var qrCode = new AsciiQRCode(generator.CreateQrCode(qrUrl, QRCodeGenerator.ECCLevel.L));
+        try
         {
-            Console.BackgroundColor = ConsoleColor.White;
-            if (c == '\n') Console.WriteLine();
-            if (c == 'A')
+            foreach (var row in qrCode.GetGraphic(1, "A", "B", drawQuietZones: true).Split('\n'))
             {
-                Console.BackgroundColor = ConsoleColor.Black;
-                Console.Write("  ");
-            }
-
-            if (c == 'B')
-            {
-                Console.BackgroundColor = ConsoleColor.Gray;
-                Console.Write("  ");
+                foreach (var module in row.TrimEnd('\r'))
+                {
+                    Console.BackgroundColor = module == 'A' ? ConsoleColor.Black : ConsoleColor.White;
+                    Console.Write("  ");
+                }
+                Console.WriteLine();
             }
         }
-
-        Console.ResetColor();
-
-        Console.WriteLine();
-        Console.WriteLine(base64);
+        finally { Console.ResetColor(); }
     }
 
     private string GetTimestamp() => DateTimeOffset.Now.ToUnixTimeSeconds().ToString();
 
-    public Task<PlayableMusic> GetPlayableMusicAsync(Music music) =>
-        GetPlayableMusicAsync(music, "lossless");
+    public Task<PlayableMusic> GetPlayableMusicAsync(Music music, CancellationToken cancellationToken = default) =>
+        GetPlayableMusicAsync(music, "lossless", cancellationToken);
 
-    public async Task<PlayableMusic> GetPlayableMusicAsync(Music music, string quality)
+    public async Task<PlayableMusic> GetPlayableMusicAsync(Music music, string quality,
+        CancellationToken cancellationToken = default)
     {
         var normalizedQuality = NormalizeQuality(quality);
         var bitrate = normalizedQuality switch
@@ -213,7 +204,7 @@ public class NeteaseCloudMusicApi : IMusicApi
         {
             try
             {
-                var response = await _http.GetStringAsync(request);
+                var response = await _http.GetStringAsync(request, cancellationToken);
                 lastResponse = response;
                 var parsed = JsonNode.Parse(response);
                 var candidate = parsed?["data"]?.AsArray().FirstOrDefault();
@@ -223,7 +214,7 @@ public class NeteaseCloudMusicApi : IMusicApi
                     break;
                 }
             }
-            catch (Exception ex)
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
             {
                 lastResponse = ex.Message;
             }
@@ -232,15 +223,34 @@ public class NeteaseCloudMusicApi : IMusicApi
             throw new Exception($"Unable to get playable music, message: {lastResponse}");
         var url = songData["url"]!.GetValue<string>();
         var length = songData["time"]?.GetValue<long>() ?? 0;
+        var lyrics = await GetLyricsAsync(music.Id, cancellationToken);
+        return new PlayableMusic(music)
+        {
+            Url = url.StartsWith("http://") ? "https://" + url[7..] : url,
+            Length = length,
+            Lyrics = lyrics.Original,
+            TranslatedLyrics = lyrics.Translated,
+            WordLyrics = lyrics.WordByWord, RomanLyrics = lyrics.Roman,
+            Quality = normalizedQuality
+        };
+    }
+
+    public record SongLyrics(string Original, string Translated, string WordByWord, string Roman = "");
+
+    public async Task<SongLyrics> GetLyricsAsync(string id, CancellationToken cancellationToken = default)
+    {
         var lyrics = "";
         var translation = "";
+        var roman = "";
         var wordLyrics = "";
         foreach (var endpoint in new[] { "lyric/new", "lyric" })
         {
             try
             {
-                var json = await _http.GetStringAsync(_url + $"/{endpoint}?id={music.Id}&cookie={GetCookieEncoded()}");
+                var json = await _http.GetStringAsync(
+                    _url + $"/{endpoint}?id={Uri.EscapeDataString(id)}&cookie={GetCookieEncoded()}", cancellationToken);
                 var data = JsonNode.Parse(json);
+                roman = data?["romalrc"]?["lyric"]?.GetValue<string>() ?? roman;
                 wordLyrics = data?["yrc"]?["lyric"]?.GetValue<string>() ?? wordLyrics;
                 translation = data?["tlyric"]?["lyric"]?.GetValue<string>() ?? translation;
                 lyrics = data?["lrc"]?["lyric"]?.GetValue<string>() ?? "";
@@ -248,17 +258,9 @@ public class NeteaseCloudMusicApi : IMusicApi
             }
             catch (HttpRequestException) { }
             catch (System.Text.Json.JsonException) { }
-            catch (TaskCanceledException) { break; }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { break; }
         }
-        return new PlayableMusic(music)
-        {
-            Url = url.Replace("http", "https"),
-            Length = length,
-            Lyrics = lyrics,
-            TranslatedLyrics = translation,
-            WordLyrics = wordLyrics,
-            Quality = normalizedQuality
-        };
+        return new SongLyrics(lyrics, translation, wordLyrics, roman);
     }
 
     public static string NormalizeQuality(string? quality) => quality?.ToLowerInvariant() switch
@@ -270,55 +272,58 @@ public class NeteaseCloudMusicApi : IMusicApi
         _ => "lossless"
     };
 
-    public async Task<string> StartVisitorQrLoginAsync(string userId)
+    public async Task<string> StartVisitorQrLoginAsync(string userId, CancellationToken cancellationToken = default)
     {
-        var keyJson = await _http.GetStringAsync($"{_url}/login/qr/key?timestamp={GetTimestamp()}");
+        var keyJson = await _visitorHttp.GetStringAsync($"{_url}/login/qr/key?timestamp={GetTimestamp()}", cancellationToken);
         var key = JsonNode.Parse(keyJson)?["data"]?["unikey"]?.GetValue<string>();
         if (string.IsNullOrEmpty(key)) throw new Exception("Unable to create NetEase QR login.");
 
-        var qrJson = await _http.GetStringAsync($"{_url}/login/qr/create?key={Uri.EscapeDataString(key)}&qrimg=true&timestamp={GetTimestamp()}");
+        var qrJson = await _visitorHttp.GetStringAsync($"{_url}/login/qr/create?key={Uri.EscapeDataString(key)}&qrimg=true&timestamp={GetTimestamp()}", cancellationToken);
         var image = JsonNode.Parse(qrJson)?["data"]?["qrimg"]?.GetValue<string>();
         if (string.IsNullOrEmpty(image)) throw new Exception("NetEase did not return a QR image.");
 
-        _visitorQrKeys[userId] = (key, DateTime.UtcNow);
+        var now = DateTime.UtcNow;
+        var lastSweep = Interlocked.Read(ref _lastQrSweep);
+        if (now.Ticks - lastSweep >= TimeSpan.TicksPerMinute && Interlocked.CompareExchange(ref _lastQrSweep, now.Ticks, lastSweep) == lastSweep)
+            foreach (var entry in _visitorQrKeys)
+                if (now - entry.Value.Created >= VisitorQrLifetime) _visitorQrKeys.TryRemove(entry);
+
+        var session = new VisitorQrSession(key, now, Interlocked.Increment(ref _visitorQrGeneration));
+        _visitorQrKeys.AddOrUpdate(userId, session, (_, current) => current.Generation < session.Generation ? session : current);
         return image;
     }
 
-    public async Task<VisitorQrLoginStatus> PollVisitorQrLoginAsync(string userId)
+    public async Task<VisitorQrLoginStatus> PollVisitorQrLoginAsync(string userId, CancellationToken cancellationToken = default)
     {
         if (!_visitorQrKeys.TryGetValue(userId, out var session))
             return new VisitorQrLoginStatus("expired");
-        if (DateTime.UtcNow - session.Created > TimeSpan.FromMinutes(10))
-        {
-            _visitorQrKeys.TryRemove(userId, out _);
-            return new VisitorQrLoginStatus("expired");
-        }
+        var entry = new KeyValuePair<string, VisitorQrSession>(userId, session);
+        if (DateTime.UtcNow - session.Created >= VisitorQrLifetime)
+            return Complete("expired");
 
-        var json = await _http.GetStringAsync($"{_url}/login/qr/check?key={Uri.EscapeDataString(session.Key)}&timestamp={GetTimestamp()}");
+        var json = await _visitorHttp.GetStringAsync($"{_url}/login/qr/check?key={Uri.EscapeDataString(session.Key)}&timestamp={GetTimestamp()}", cancellationToken);
         var result = JsonNode.Parse(json)!;
         var code = result["code"]?.GetValue<int>() ?? 0;
-        if (code == 800)
-        {
-            _visitorQrKeys.TryRemove(userId, out _);
-            return new VisitorQrLoginStatus("expired");
-        }
+        if (code == 800) return Complete("expired");
         if (code != 803) return new VisitorQrLoginStatus(code == 802 ? "scanned" : "waiting");
 
         var cookie = NormalizeCookie(result["cookie"]?.GetValue<string>());
-        if (string.IsNullOrWhiteSpace(cookie) || !await CheckCookieAsync(cookie))
-        {
-            _visitorQrKeys.TryRemove(userId, out _);
-            return new VisitorQrLoginStatus("failed");
-        }
+        if (string.IsNullOrWhiteSpace(cookie)) return Complete("failed");
 
-        var accountJson = await _http.GetStringAsync(
-            $"{_url}/user/account?cookie={Uri.EscapeDataString(cookie)}&timestamp={GetTimestamp()}");
-        var profile = JsonNode.Parse(accountJson)?["profile"];
-        var identifier = profile?["userId"]?.ToString();
-        var name = profile?["nickname"]?.GetValue<string>();
-        _visitorQrKeys.TryRemove(userId, out _);
-        if (string.IsNullOrEmpty(identifier)) return new VisitorQrLoginStatus("failed");
-        return new VisitorQrLoginStatus("authenticated", cookie, identifier, name ?? identifier);
+        try
+        {
+            var account = await VisitorRequest("user/account", new { cookie, timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, cancellationToken);
+            var profile = account["profile"];
+            if (!long.TryParse(profile?["userId"]?.ToString(), NumberStyles.None, CultureInfo.InvariantCulture, out var uid) || uid <= 0)
+                return Complete("failed");
+            if (DateTime.UtcNow - session.Created >= VisitorQrLifetime) return Complete("expired");
+            if (!_visitorQrKeys.TryRemove(entry)) return new VisitorQrLoginStatus("expired");
+            var identifier = uid.ToString(CultureInfo.InvariantCulture);
+            return new VisitorQrLoginStatus("authenticated", cookie, identifier, profile?["nickname"]?.GetValue<string>() ?? identifier, session.Generation);
+        }
+        catch (VisitorSessionExpiredException) { return Complete("failed"); }
+
+        VisitorQrLoginStatus Complete(string state) => new(_visitorQrKeys.TryRemove(entry) ? state : "expired");
     }
 
     private static string? NormalizeCookie(string? rawCookie)
@@ -354,9 +359,57 @@ public class NeteaseCloudMusicApi : IMusicApi
 
     private async Task<string> VisitorAccount(string cookie, CancellationToken cancellationToken)
     {
-        var root = await VisitorRequest("user/account", new { cookie, timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, cancellationToken);
+        var root = await VisitorRequest($"user/account?nonce={Guid.NewGuid():N}", new { cookie, timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, cancellationToken);
         return root["profile"]?["userId"]?.ToString() ?? throw new VisitorSessionExpiredException();
     }
+
+    // Use the listener's song-specific grant. The room's stream and the catalogue's
+    // maximum bitrate say nothing about this listener's right to play the full song.
+    private async Task<bool> CanReportPlayAsync(string cookie, string id, CancellationToken token)
+    {
+        var detail = await VisitorRequest($"song/detail?nonce={Guid.NewGuid():N}", new { cookie, ids = id }, token);
+        if (detail["privileges"] is not JsonArray { Count: 1 } rows || rows[0] is not JsonObject grant ||
+            grant["id"]?.ToString() != id || grant["st"]?.GetValue<int>() != 0 ||
+            grant["pl"]?.GetValue<int>() is not > 0 || grant["code"]?.GetValue<int>() is not 0 ||
+            grant["preSell"]?.GetValue<bool>() == true || grant["freeTrialInfo"] != null ||
+            grant["freeTrialPrivilege"]?["userConsumable"]?.GetValue<bool>() == true ||
+            grant["freeTimeTrialPrivilege"]?["userConsumable"]?.GetValue<bool>() == true)
+            return false;
+
+        return grant["fee"]?.GetValue<int>() switch
+        {
+            0 or 8 => grant["fl"]?.GetValue<int>() is > 0, // free streaming, possibly paid downloads
+            1 or 4 => grant["payed"]?.GetValue<int>() == 1, // subscription or individual purchase
+            _ => false
+        };
+    }
+
+    public async Task<bool> ReportPlaybackAsync(string cookie, string account, string id, string album, int? seconds, bool completed,
+        Func<bool> stillEnabled, CancellationToken token)
+    {
+        if (seconds is <= 0 || !stillEnabled()) return false;
+        if (await VisitorAccount(cookie, token) != account) throw new VisitorSessionExpiredException();
+        if (!stillEnabled() || !await CanReportPlayAsync(cookie, id, token) || !stillEnabled()) return false;
+        var data = new JsonObject
+        {
+            ["id"] = long.Parse(id, CultureInfo.InvariantCulture), ["type"] = "song",
+            ["content"] = "id=" + album, ["mainsite"] = "1", ["mainsiteWeb"] = "1"
+        };
+        if (seconds is int time)
+        {
+            data["time"] = time;
+            data["end"] = completed ? "playend" : "ui";
+            data["source"] = "album";
+            data["sourceId"] = album;
+            data["wifi"] = 0;
+            data["download"] = 0;
+        }
+        await SubmitPlaybackAsync(cookie, seconds.HasValue ? "play" : "startplay", data, token);
+        return true;
+    }
+
+    protected virtual Task SubmitPlaybackAsync(string cookie, string action, JsonObject data, CancellationToken token) =>
+        PlaybackLog.SendAsync(cookie, action, data, token);
 
     public sealed class HistoryAccessException : Exception { }
 
@@ -391,6 +444,35 @@ public class NeteaseCloudMusicApi : IMusicApi
             ?? throw new InvalidOperationException("Daily recommendations unavailable.");
         return new DailyRecommendations(DateTime.UtcNow.AddHours(8).ToString("yyyy-MM-dd"),
             songs.Where(song => song?["id"] is not null).Select(song => ReadSong(song!)).ToArray());
+    }
+
+    public async Task<bool> AlbumSubscription(string cookie, string id, bool subscribe, CancellationToken ct)
+    {
+        await VisitorAccount(cookie, ct);
+        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (subscribe)
+        {
+            await VisitorRequest("album/sub", new { id, t = 1, cookie, timestamp }, ct);
+            return true;
+        }
+        var result = await VisitorRequest("album/detail/dynamic", new { id, cookie, timestamp }, ct);
+        return result["isSub"]?.GetValue<bool>() ?? result["subscribed"]?.GetValue<bool>()
+            ?? throw new InvalidOperationException("Album status unavailable");
+    }
+
+    public async Task<string?> DynamicCover(string id, CancellationToken ct)
+    {
+        var data=await GetCatalogAsync($"song/dynamic/cover?id={Uri.EscapeDataString(id)}",ct);
+        var url=data["data"]?["videoPlayUrl"]?.GetValue<string>();
+        if(!Uri.TryCreate(url,UriKind.Absolute,out var uri) || uri.Host!="dcover.music.126.net"
+            || !uri.IsDefaultPort || uri.UserInfo!="" || uri.Scheme is not ("http" or "https")) return null;
+        return new UriBuilder(uri){Scheme="https",Port=-1}.Uri.AbsoluteUri;
+    }
+
+    public async Task<SearchSong[]> Similar(string id, CancellationToken ct)
+    {
+        var data = await GetCatalogAsync($"simi/song?id={Uri.EscapeDataString(id)}", ct);
+        return data["songs"]?.AsArray().Where(x => x?["id"] != null).Select(x => ReadSong(x!)).ToArray() ?? Array.Empty<SearchSong>();
     }
 
     public async Task<bool> IsArtistFollowedForVisitorAsync(string cookie, string id, CancellationToken cancellationToken = default)
@@ -464,9 +546,10 @@ public class NeteaseCloudMusicApi : IMusicApi
         return true;
     }
 
-    public async Task<Music> GetMusicByIdAsync(string id)
+    public async Task<Music> GetMusicByIdAsync(string id, CancellationToken cancellationToken = default)
     {
-        var resp = await _http.GetStringAsync(_url + $"/song/detail?realIP=183.232.239.22&ids={id}&cookie={GetCookieEncoded()}");
+        var resp = await _http.GetStringAsync(
+            _url + $"/song/detail?realIP=183.232.239.22&ids={Uri.EscapeDataString(id)}&cookie={GetCookieEncoded()}", cancellationToken);
         var j = JsonNode.Parse(resp)!;
         if ((int)j["code"]! != 200 || j["songs"]!.AsArray().Count == 0)
             throw new Exception($"Unable to get music, message: {resp}");
@@ -512,6 +595,7 @@ public class NeteaseCloudMusicApi : IMusicApi
             artists.Select(artist => artist.Name).ToArray(), ImageUrl(album?["picUrl"]),
             (song["dt"] ?? song["duration"])?.GetValue<long>() ?? 0)
         {
+            DurationMs = (song["dt"] ?? song["duration"])?.GetValue<long>() ?? 0,
             ArtistRefs = artists,
             AlbumId = album?["id"]?.ToString(),
             Album = album?["name"]?.GetValue<string>() ?? ""
@@ -607,5 +691,6 @@ public class NeteaseCloudMusicApi : IMusicApi
         return j["songs"]!.AsArray().Select(song => ReadSong(song!));
     }
 
-    public sealed record VisitorQrLoginStatus(string State, string? Cookie = null, string? Identifier = null, string? Name = null);
+    public sealed record VisitorQrLoginStatus(string State, string? Cookie = null, string? Identifier = null, string? Name = null, long Generation = 0);
+    private sealed record VisitorQrSession(string Key, DateTime Created, long Generation);
 }

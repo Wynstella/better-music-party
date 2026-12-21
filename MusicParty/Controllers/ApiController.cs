@@ -9,7 +9,7 @@ namespace MusicParty.Controllers;
 
 [ApiController]
 [Route("[controller]")]
-public class ApiController : ControllerBase
+public partial class ApiController : ControllerBase
 {
     private readonly IEnumerable<IMusicApi> _musicApis;
     private readonly UserManager _userManager;
@@ -34,81 +34,66 @@ public class ApiController : ControllerBase
     [HttpGet, Route("MusicServices")]
     public IActionResult MusicServices() => Ok(_musicApis.Select(a => a.ServiceName).ToList());
 
-    private bool IsDownloadOwner()
+    [Authorize, HttpGet("reports/{period}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult Report(string period, [FromServices] ListeningReports reports) =>
+        System.Text.RegularExpressions.Regex.IsMatch(period, @"^[0-9]{4}(-(0[1-9]|1[0-2]))?$")
+            ? Ok(reports.Read(User.Identity!.Name!,period,_userManager.ListeningIds(User.Identity!.Name!))) : BadRequest();
+
+    [Authorize, HttpGet("visuals/{playbackId}/{kind}")]
+    [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+    public async Task<IActionResult> Visuals(string playbackId,string kind,[FromServices] TrackVisuals visuals)
     {
-        var owner = _configuration["RoomOwnerNeteaseUserId"];
-        var user = _userManager.FindUserById(User.Identity!.Name!);
-        return !string.IsNullOrEmpty(owner) && user != null && user.MusicApiServiceBindings.TryGetValue("NeteaseCloudMusic", out var account) && account == owner;
+        var track=_broadcaster.NowPlaying?.music;
+        if(track==null || track.PlaybackId!=playbackId || track.ServiceName!="NeteaseCloudMusic"
+            || !ValidNeteaseId(track.Id) || kind is not ("cover" or "audio")) return NotFound();
+        return Ok(await visuals.Get(track,kind,_musicApis.OfType<NeteaseCloudMusicApi>().FirstOrDefault()));
     }
+
+    [Authorize, HttpGet("autoplay")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult AutoPlay() => Ok(new { enabled = _broadcaster.Autoplay, radio = _broadcaster.Radio, fade=_broadcaster.CrossfadeSeconds });
+
+    [Authorize, HttpPost("autoplay")]
+    public IActionResult AutoPlay([FromBody] bool enabled, [FromQuery] bool? radio=null, [FromQuery] int? fade=null)
+    {
+        if (!IsDownloadOwner()) return Forbid();
+        if (fade is <0 or >8) return BadRequest();
+        if (fade.HasValue) _broadcaster.CrossfadeSeconds=fade.Value;
+        if(radio.HasValue) _broadcaster.Radio=radio.Value;
+        _broadcaster.Autoplay = enabled;
+        return Ok(new { enabled, radio=_broadcaster.Radio, fade=_broadcaster.CrossfadeSeconds });
+    }
+
+    private async Task NotifyPermissions(string userId)
+    {
+        var connections = MusicHub.Connections(userId);
+        if (connections.Length == 0) return;
+        try { await _hub.Clients.Clients(connections).SendAsync("RoomOwnerChanged", _userManager.IsRoomOwner(userId)); }
+        catch (Exception) { _logger.LogWarning("Room permission notification failed"); }
+    }
+
+    private bool IsDownloadOwner() => _userManager.IsRoomOwner(User.Identity?.Name);
 
     [Authorize, HttpGet("NeteaseCloudMusic/downloads")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public IActionResult DownloadHistory([FromServices] DownloadLibrary library) => IsDownloadOwner() ? Ok(library.Read()) : Forbid();
 
-    [HttpPost, Route("NeteaseCloudMusic/download"), Authorize]
-    public async Task<IActionResult> DownloadNeteaseSongs([FromServices] DownloadLibrary library, [FromBody] string[] ids, CancellationToken cancellationToken)
-    {
-        if (!IsDownloadOwner())
-            return Forbid();
-        if (ids.Length is < 1 or > 20 || ids.Any(id => string.IsNullOrEmpty(id) || !System.Text.RegularExpressions.Regex.IsMatch(id, @"^[1-9][0-9]{0,18}$") || !long.TryParse(id, out _)))
-            return BadRequest(new { message = "一次最多下载 20 首有效歌曲。" });
-        if (!_musicApis.TryGetMusicApi("NeteaseCloudMusic", out var api) || api is not NeteaseCloudMusicApi netease)
-            return BadRequest(new { message = "网易云音乐未启用。" });
-        var destination = _configuration["MusicDownloadPath"] ?? @"E:\Music";
-        var directory = Path.Combine(Path.GetTempPath(), "MusicParty-download-" + Guid.NewGuid().ToString("N"));
-        await library.DownloadGate.WaitAsync(cancellationToken);
-        try
-        {
-            var files = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            var musicFlow = ResolveMusicFlowPath(_configuration["MusicFlowPath"]);
-            foreach (var id in ids.Distinct())
-            {
-                if (library.Contains(id)) continue;
-                var song = await netease.GetMusicByIdAsync(id);
-                if (library.Matches(song)) { library.Remember(new[] { id }); continue; }
-                if (musicFlow is null) return StatusCode(503, new { message = "本机 MusicFlow 未安装或未配置。" });
-                var source = await netease.DownloadAuthorizedSongAsync(id, directory, cancellationToken, song);
-                files.Add(source, id);
-            }
-            if (files.Count == 0) return Ok(new { count = 0, path = destination });
-            var start = new System.Diagnostics.ProcessStartInfo(musicFlow!) { UseShellExecute = false, CreateNoWindow = true };
-            start.ArgumentList.Add("--process"); start.ArgumentList.Add(directory); start.ArgumentList.Add(destination);
-            using var process = System.Diagnostics.Process.Start(start);
-            if (process is null) return StatusCode(500, new { message = "无法启动 MusicFlow。" });
-            await process.WaitForExitAsync();
-            var completed = new HashSet<string>();
-            using var report = System.Text.Json.JsonDocument.Parse(await System.IO.File.ReadAllTextAsync(Path.Combine(destination, "_musicflow-report.json")));
-            foreach (var row in report.RootElement.GetProperty("records").EnumerateArray())
-            {
-                if (row.GetProperty("status").GetString() == "success" && files.TryGetValue(row.GetProperty("source").GetString()!, out var id)
-                    && System.IO.File.Exists(row.GetProperty("target").GetString())) completed.Add(id);
-            }
-            library.Remember(completed);
-            if (completed.Count != files.Count || process.ExitCode != 0) return StatusCode(502, new { message = $"已保存 {completed.Count} 首，其余歌曲请检查 MusicFlow 日志后重试。" });
-            return Ok(new { count = completed.Count, path = destination });
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-        catch (Exception)
-        {
-            return StatusCode(502, new { message = "下载或整理失败；请确认歌曲具备账号下载权限并检查磁盘空间。" });
-        }
-        finally { library.DownloadGate.Release(); try { if (Directory.Exists(directory)) Directory.Delete(directory, true); } catch { } }
-    }
+    [Authorize, HttpGet("NeteaseCloudMusic/jobs")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public IActionResult Jobs([FromServices] DownloadJobs jobs) =>
+        IsDownloadOwner() ? Ok(jobs.Read(User.Identity!.Name!)) : Forbid();
 
-    private static string? ResolveMusicFlowPath(string? configuredPath)
+    [Authorize, HttpPost("NeteaseCloudMusic/download")]
+    public IActionResult DownloadNeteaseSongs([FromServices] DownloadJobs jobs, [FromBody] string[] ids)
     {
-        if (!string.IsNullOrWhiteSpace(configuredPath) && System.IO.File.Exists(configuredPath)) return configuredPath;
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            var candidates = new[]
-            {
-                Path.Combine(directory.FullName, "MusicFlow", "MusicFlow.exe"),
-                Path.Combine(directory.FullName, "音乐整理器", "publish", "MusicFlow.exe")
-            };
-            var match = candidates.FirstOrDefault(System.IO.File.Exists);
-            if (match is not null) return match;
-        }
-        return null;
+        if (!IsDownloadOwner()) return Forbid();
+        if (ids.Length is < 1 or > 2000 || ids.Any(id => string.IsNullOrEmpty(id) || !ValidNeteaseId(id)))
+            return BadRequest(new {message="请选择 1–2000 首有效歌曲。"});
+        var count = jobs.Enqueue(User.Identity!.Name!, ids);
+        if (count == -2) return StatusCode(503,new {message="下载队列无法保存，请检查磁盘空间。"});
+        if (count < 0) return StatusCode(429,new {message="下载队列已满，请稍后再试。"});
+        return Accepted(new {count});
     }
 
     [HttpGet, Route("NeteaseCloudMusic/search"), Authorize]
@@ -160,7 +145,8 @@ public class ApiController : ControllerBase
         catch { return StatusCode(502, new { message = "暂时无法读取网易云歌手或专辑信息，请稍后重试。" }); }
     }
 
-    [HttpGet, Route("Profile"), Authorize]
+    [HttpGet, Route("Profile"), Authorize, IssueGuestIdentity]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public IActionResult Profile()
     {
         var name = _userManager.FindUserById(HttpContext.User.Identity!.Name!)!.Name;
@@ -168,9 +154,9 @@ public class ApiController : ControllerBase
     }
 
     [HttpGet, Route("Rename/{newName}"), Authorize]
-    public IActionResult Rename(string newName)
+    public async Task<IActionResult> Rename(string newName)
     {
-        _userManager.RenameUserById(HttpContext.User.Identity!.Name!, newName);
+        await _userManager.RenameUserByIdAsync(HttpContext.User.Identity!.Name!, newName);
         return Ok();
     }
 
@@ -183,11 +169,11 @@ public class ApiController : ControllerBase
     }
 
     [HttpGet, Route("{apiName}/bind/{identifier}"), Authorize]
-    public IActionResult Bind(string apiName, string identifier)
+    public async Task<IActionResult> Bind(string apiName, string identifier)
     {
         if (!_musicApis.TryGetMusicApi(apiName, out _))
             return BadRequest($"Unknown api provider {apiName}.".BuildResponseMessageWithCode(1));
-        _userManager.BindMusicApiService(HttpContext.User.Identity!.Name!, apiName, identifier);
+        await _userManager.BindMusicApiServiceAsync(HttpContext.User.Identity!.Name!, apiName, identifier);
         return Ok();
     }
 
@@ -226,58 +212,56 @@ public class ApiController : ControllerBase
         return Ok(musics);
     }
 
-    [HttpPost, Route("setcredential/{apiName}")]
-    public async Task<IActionResult> SetCred(string apiName, [FromBody] string? cred)
-    {
-        if (!_musicApis.TryGetMusicApi(apiName, out var ma))
-            return BadRequest($"Unknown api provider {apiName}.".BuildResponseMessageWithCode(1));
-        if (string.IsNullOrEmpty(cred))
-            return BadRequest("You need to set your credential in request body.".BuildResponseMessageWithCode(3));
-        if (await ma!.TrySetCredentialAsync(cred))
-            return Ok();
-        else
-            return
-                StatusCode(502, $"Check your credential.".BuildResponseMessageWithCode(4));
-    }
-
     [HttpPost, Route("NeteaseCloudMusic/qr")]
     [Authorize]
-    public async Task<IActionResult> StartNeteaseQrLogin()
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> StartNeteaseQrLogin(CancellationToken cancellationToken)
     {
         if (!_musicApis.TryGetMusicApi("NeteaseCloudMusic", out var musicApi) || musicApi is not NeteaseCloudMusicApi netease)
             return BadRequest("NetEase Music is not enabled.");
 
         var userId = HttpContext.User.Identity!.Name!;
-        var image = await netease.StartVisitorQrLoginAsync(userId);
+        var image = await netease.StartVisitorQrLoginAsync(userId, cancellationToken);
         return Ok(new { image });
     }
 
     [HttpGet, Route("NeteaseCloudMusic/visitor")]
     [Authorize]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public IActionResult NeteaseVisitorLoginStatus()
     {
         var userId = HttpContext.User.Identity!.Name!;
-        return Ok(new { authenticated = _userManager.TryGetMusicApiCredential(userId, "NeteaseCloudMusic", out _) });
+        var login = _userManager.ListeningLogin(userId);
+        return Ok(new { authenticated = login.Cookie is not null, account = login.Account, syncEnabled = login.Consent.HasValue });
+    }
+
+    public record ListeningPreference(string Account, bool Enabled);
+
+    [HttpPost, Route("NeteaseCloudMusic/listening-sync"), Authorize]
+    public async Task<IActionResult> SetListeningPreference([FromBody] ListeningPreference preference)
+    {
+        if (!await _userManager.SetListeningSyncAsync(HttpContext.User.Identity!.Name!, preference.Account, preference.Enabled))
+            return Conflict(new { message = "保存失败，请重新打开设置确认登录状态。" });
+        return Ok(new { syncEnabled = preference.Enabled });
     }
 
     [HttpGet, Route("NeteaseCloudMusic/qr")]
     [Authorize]
-    public async Task<IActionResult> PollNeteaseQrLogin()
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> PollNeteaseQrLogin(CancellationToken cancellationToken)
     {
         if (!_musicApis.TryGetMusicApi("NeteaseCloudMusic", out var musicApi) || musicApi is not NeteaseCloudMusicApi netease)
             return BadRequest("NetEase Music is not enabled.");
 
         var userId = HttpContext.User.Identity!.Name!;
-        var result = await netease.PollVisitorQrLoginAsync(userId);
+        var result = await netease.PollVisitorQrLoginAsync(userId, cancellationToken);
         if (result.State == "authenticated" && result.Cookie is not null && result.Identifier is not null)
         {
-            _userManager.SetMusicApiCredential(userId, "NeteaseCloudMusic", result.Cookie);
-            _userManager.BindMusicApiService(userId, "NeteaseCloudMusic", result.Identifier);
+            if (!await _userManager.SaveNeteaseLoginAsync(userId, result.Cookie, result.Identifier, result.Name, result.Generation))
+                return Ok(new { state = "expired" });
+            await NotifyPermissions(userId);
             if (!string.IsNullOrWhiteSpace(result.Name))
-            {
-                _userManager.RenameUserById(userId, result.Name);
                 await _hub.Clients.All.SendAsync("OnlineUserRename", userId, result.Name);
-            }
             return Ok(new { state = result.State, name = result.Name });
         }
         return Ok(new { state = result.State });
@@ -309,16 +293,30 @@ public class ApiController : ControllerBase
         if (!_musicApis.TryGetMusicApi("NeteaseCloudMusic", out var api) || api is not NeteaseCloudMusicApi netease)
             return BadRequest(new { message = "房间暂未启用网易云音乐。" });
         var userId = HttpContext.User.Identity!.Name!;
-        if (!_userManager.TryGetMusicApiCredential(userId, "NeteaseCloudMusic", out var credential) || credential is null)
+        var credential = _userManager.GetNeteaseCredential(userId);
+        if (credential is null)
             return Conflict(new { message = "请先扫码登录自己的网易云账号。", requiresLogin = true });
         try { return Ok(await action(netease, credential, userId)); }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
         catch (NeteaseCloudMusicApi.HistoryAccessException)
         { return StatusCode(403, new { message = "网易云未向此账号开放这份历史日推。" }); }
         catch (NeteaseCloudMusicApi.VisitorSessionExpiredException)
-        { return Conflict(new { message = "网易云登录已失效，请重新扫码登录。", requiresLogin = true }); }
+        {
+            await _userManager.ExpireNeteaseLoginAsync(userId, credential);
+            await NotifyPermissions(userId);
+            return Conflict(new { message = "网易云登录已失效，请重新扫码登录。", requiresLogin = true });
+        }
         catch { return StatusCode(502, new { message = "网易云暂时无法完成操作，请稍后重试。" }); }
     }
+
+    [Authorize, HttpGet("NeteaseCloudMusic/album/{id}/subscription")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> AlbumStatus(string id, CancellationToken ct) =>
+        VisitorAction(id, (provider, cookie, _) => provider.AlbumSubscription(cookie, id, false, ct), ct);
+
+    [Authorize, HttpPost("NeteaseCloudMusic/album/{id}/subscription")]
+    public Task<IActionResult> SubscribeAlbum(string id, CancellationToken ct) =>
+        VisitorAction(id, (provider, cookie, _) => provider.AlbumSubscription(cookie, id, true, ct), ct);
 
     [HttpGet, Route("NeteaseCloudMusic/artist/{id}/follow"), Authorize]
     public Task<IActionResult> ArtistFollowStatus(string id, CancellationToken cancellationToken) =>
@@ -347,7 +345,10 @@ public class ApiController : ControllerBase
             var current = _broadcaster.NowPlaying?.music;
             Music song = current?.Id == id && current.ServiceName == "NeteaseCloudMusic" ? current : await api.GetMusicByIdAsync(id);
             if (await api.LikeForVisitorAsync(cookie, id, cancellationToken))
-                await _timeline.Publish("favorite", userId, song: song);
+                {
+                    _broadcaster.Reports?.Heart(_userManager.ListeningIds(userId)[0],id);
+                    await _timeline.Publish("favorite", userId, song: song);
+                }
             return new { liked = true };
         }, cancellationToken);
 

@@ -1,4 +1,9 @@
+using Microsoft.AspNetCore.Authorization;
+
 namespace MusicParty;
+
+[AttributeUsage(AttributeTargets.Method)]
+internal sealed class IssueGuestIdentityAttribute : Attribute { }
 
 public class PreprocessMiddleware
 {
@@ -13,19 +18,13 @@ public class PreprocessMiddleware
 
     public async Task InvokeAsync(HttpContext context)
     {
-        // ensure user login with a valid id.
-        var id = context.User.Identity!.Name;
-        if (string.IsNullOrEmpty(id))
-        {
-            var newId = Guid.NewGuid().ToString()[..8];
-            await _userManager.LoginAsync(newId);
-        }
+        var endpoint = context.GetEndpoint();
+        var id = context.User.Identity is { IsAuthenticated: true } identity ? identity.Name : null;
+        if (string.IsNullOrEmpty(id) && endpoint?.Metadata.GetMetadata<IssueGuestIdentityAttribute>() is not null)
+            id = await _userManager.SignInGuestAsync();
 
-        if (!string.IsNullOrEmpty(id) && _userManager.FindUserById(id) is null)
-        {
-            _userManager.RestoreUser(id);
-        }
-
+        using var session = !string.IsNullOrEmpty(id) && endpoint?.Metadata.GetMetadata<IAuthorizeData>() is not null
+            ? _userManager.UseSession(id) : null;
         await _next(context);
     }
 }

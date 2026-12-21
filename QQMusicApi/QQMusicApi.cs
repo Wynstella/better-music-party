@@ -47,10 +47,10 @@ public class QQMusicApi : IMusicApi
             return false;
     }
 
-    public async Task<Music> GetMusicByIdAsync(string id)
+    public async Task<Music> GetMusicByIdAsync(string id, CancellationToken cancellationToken = default)
     {
         var ids = id.Split(',');
-        var resp = await _http.GetStringAsync(_url + $"/song?songmid={ids[0]}");
+        var resp = await _http.GetStringAsync(_url + $"/song?songmid={Uri.EscapeDataString(ids[0])}", cancellationToken);
         var j = JsonNode.Parse(resp)!;
         if (j["result"]!.GetValue<int>() != 100)
             throw new Exception($"Unable to get music, message: {resp}");
@@ -65,21 +65,23 @@ public class QQMusicApi : IMusicApi
         throw new NotImplementedException();
     }
 
-    public async Task<PlayableMusic> GetPlayableMusicAsync(Music music)
+    public async Task<PlayableMusic> GetPlayableMusicAsync(Music music, CancellationToken cancellationToken = default)
     {
         var ids = music.Id.Split(',');
-        var resp1 = await _http.GetStringAsync(_url + $"/song?songmid={ids[0]}");
+        var songId = Uri.EscapeDataString(ids[0]);
+        var mediaId = Uri.EscapeDataString(ids[1]);
+        var resp1 = await _http.GetStringAsync(_url + $"/song?songmid={songId}", cancellationToken);
         var j1 = JsonNode.Parse(resp1)!;
         if (j1["result"]!.GetValue<int>() != 100)
             throw new Exception($"Unable to get playable music, message: {resp1}");
         var length = j1["data"]!["track_info"]!["interval"]!.GetValue<int>() * 1000;
         string url;
-        var resp2 = await _http.GetStringAsync(_url + $"/song/url?id={ids[0]}&mediaId={ids[1]}&type=320");
+        var songUrl = _url + $"/song/url?id={songId}&mediaId={mediaId}";
+        var resp2 = await _http.GetStringAsync(songUrl + "&type=320", cancellationToken);
         var j2 = JsonNode.Parse(resp2)!;
         if (j2["result"]!.GetValue<int>() != 100 || string.IsNullOrEmpty(j2["data"]!.GetValue<string>()))
         {
-            var resp3 = await _http.GetStringAsync(_url +
-                                                   $"/song/url?id={ids[0]}&mediaId={ids[1]}"); // no 320 mp3, try 128
+            var resp3 = await _http.GetStringAsync(songUrl, cancellationToken); // no 320 mp3, try 128
             var j3 = JsonNode.Parse(resp3)!;
             if (j3["result"]!.GetValue<int>() != 100 || string.IsNullOrEmpty(j3["data"]!.GetValue<string>()))
                 throw new Exception($"Unable to get playable music, message: {resp2}");

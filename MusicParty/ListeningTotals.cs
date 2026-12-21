@@ -50,7 +50,7 @@ public sealed class ListeningTotals
         lock (_gate) _samples.Remove(connection);
     }
 
-    public void Report(string connection, string user, string playback, double position)
+    public void Report(string connection, string user, string playback, double position, ListeningReports? reports = null, string? name = null)
     {
         lock (_gate)
         {
@@ -67,6 +67,7 @@ public sealed class ListeningTotals
             var credit = now - Math.Max(start, _creditedThrough.GetValueOrDefault(user));
             if (credit <= 0) return;
             _creditedThrough[user] = now;
+            reports?.Credit(user, name ?? user, playback, now-credit, now);
             _totals[user] = _totals.GetValueOrDefault(user) + credit;
             _dirty = true;
         }

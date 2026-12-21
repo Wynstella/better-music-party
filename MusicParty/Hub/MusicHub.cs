@@ -7,12 +7,15 @@ namespace MusicParty.Hub;
 [Authorize]
 public class MusicHub : Microsoft.AspNetCore.SignalR.Hub
 {
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string,Action> disconnects=new();
+    internal static void RemoveMember(string id){
+        foreach(var key in Connections(id))if(disconnects.TryGetValue(key,out var stop))stop();
+    }
     private static HashSet<string> OnlineUsers { get; } = new();
     private static Dictionary<string, HashSet<string>> UserConnections { get; } = new();
     private static object UserConnectionsLock { get; } = new();
     private readonly RoomTimeline _timeline;
     private readonly ListeningTotals _listening;
-    private readonly string _ownerNeteaseId;
     private readonly IEnumerable<IMusicApi> _musicApis;
     private readonly MusicBroadcaster _musicBroadcaster;
     private readonly UserManager _userManager;
@@ -20,20 +23,46 @@ public class MusicHub : Microsoft.AspNetCore.SignalR.Hub
 
     public MusicHub(IEnumerable<IMusicApi> musicApis, MusicBroadcaster musicBroadcaster,
         UserManager userManager,
-        ILogger<MusicHub> logger, RoomTimeline timeline, ListeningTotals listening, IConfiguration configuration)
+        ILogger<MusicHub> logger, RoomTimeline timeline, ListeningTotals listening, NeteaseListeningSync? sync = null)
     {
+        _sync = sync;
         _musicApis = musicApis;
         _musicBroadcaster = musicBroadcaster;
         _userManager = userManager;
         _logger = logger;
         _timeline = timeline;
         _listening = listening;
-        _ownerNeteaseId = configuration["RoomOwnerNeteaseUserId"] ?? "";
     }
+
+    private readonly NeteaseListeningSync? _sync;
+
+    internal static string[] Connections(string userId)
+    {
+        lock (UserConnectionsLock) return UserConnections.TryGetValue(userId, out var ids) ? ids.ToArray() : Array.Empty<string>();
+    }
+    internal static string[] Members() { lock (UserConnectionsLock) return OnlineUsers.ToArray(); }
+    private static readonly Dictionary<string,string> Ready = new();
+    public void PreparedForOverlap(string? next)
+    {
+        lock(UserConnectionsLock)
+        {
+            if (next is {Length:32}) Ready[Context.ConnectionId]=next;
+            else Ready.Remove(Context.ConnectionId);
+        }
+    }
+    internal static bool AllReady(string next)
+    {
+        lock(UserConnectionsLock)
+            return OnlineUsers.Count>0 && UserConnections.Values.SelectMany(v=>v).All(c=>Ready.GetValueOrDefault(c)==next);
+    }
+    internal static bool Occupied { get { lock (UserConnectionsLock) return OnlineUsers.Count > 0; } }
 
     public override async Task OnConnectedAsync()
     {
         var userId = Context.User!.Identity!.Name!;
+        if(Rules.Restricted(userId,"kick")&&!GetRoomPermissions()){Context.Abort();return;}
+        disconnects[Context.ConnectionId]=Context.Abort;
+        Context.ConnectionAborted.Register(_userManager.UseSession(userId).Dispose);
         bool firstConnection;
         lock (UserConnectionsLock)
         {
@@ -48,9 +77,7 @@ public class MusicHub : Microsoft.AspNetCore.SignalR.Hub
         }
 
         await Clients.Caller.SendAsync("RoomEvents", _timeline.Snapshot());
-        var caller = _userManager.FindUserById(userId);
-        var isOwner = caller?.MusicApiServiceBindings.TryGetValue("NeteaseCloudMusic", out var neteaseId) == true
-            && neteaseId == _ownerNeteaseId && _ownerNeteaseId.Length > 0;
+        var isOwner = _userManager.IsRoomOwner(userId);
         var playback = _musicBroadcaster.RoomPlaybackState;
         await Clients.Caller.SendAsync("RoomPlaybackState", playback.Paused, playback.Position,
             _musicBroadcaster.NowPlaying?.music.PlaybackId);
@@ -61,22 +88,21 @@ public class MusicHub : Microsoft.AspNetCore.SignalR.Hub
             await _timeline.Publish("join", userId);
         }
 
-        if (_musicBroadcaster.NowPlaying is not null)
-        {
-            var (music, enqueuerId) = _musicBroadcaster.NowPlaying.Value;
-            await SetNowPlaying(Clients.Caller, music, _userManager.FindUserById(enqueuerId)!.Name,
-                playback.Position,
-                _musicBroadcaster.CurrentLikeCount, _musicBroadcaster.HasLiked(userId));
-        }
+        if (_musicBroadcaster.SnapshotPlayback(userId) is { } current)
+            await SendPlaybackToCaller(current);
     }
 
     public override async Task OnDisconnectedAsync(Exception? exception)
     {
+        disconnects.TryRemove(Context.ConnectionId,out _);
         _listening.End(Context.ConnectionId);
+        _sync?.End(Context.ConnectionId);
         var userId = Context.User!.Identity!.Name!;
         bool lastConnection;
         lock (UserConnectionsLock)
         {
+            Ready.Remove(Context.ConnectionId);
+            Offsets.Remove(Context.ConnectionId);
             lastConnection = UserConnections.TryGetValue(userId, out var connections)
                 && connections.Remove(Context.ConnectionId)
                 && connections.Count == 0;
@@ -93,34 +119,28 @@ public class MusicHub : Microsoft.AspNetCore.SignalR.Hub
 
     #region Remote invokable
 
-    public async Task EnqueueMusic(string id, string apiName)
+    public TodayOrders.State GetTodayOrders() => _musicBroadcaster.RequestsToday.Snapshot();
+
+    public Task EnqueueMusic(string id, string apiName)
     {
-        if (!_musicApis.TryGetMusicApi(apiName, out var ma))
-            throw new HubException($"Unknown api provider {apiName}.");
-        try
-        {
-            var music = await ma!.GetMusicByIdAsync(id);
-            await _musicBroadcaster.EnqueueMusic(music, apiName, Context.User!.Identity!.Name!);
-        }
-        catch (Exception ex)
-        {
-            throw new HubException($"Failed to enqueue music, id: {id}", ex);
-        }
+        if (string.IsNullOrWhiteSpace(id) || id.Length > 128 || id.Any(char.IsControl))
+            throw new HubException("歌曲编号无效。");
+        if (!_musicApis.TryGetMusicApi(apiName, out var api))
+            throw new HubException("该音乐平台暂不可用。");
+        return _musicBroadcaster.EnqueueMusic(token => api!.GetMusicByIdAsync(id, token), apiName,
+            Context.User!.Identity!.Name!, Context.ConnectionAborted);
     }
 
-    public async Task RequestSetNowPlaying()
+    public async Task<long> RequestSetNowPlaying()
     {
-        if (_musicBroadcaster.NowPlaying is null)
-        {
+        if (_musicBroadcaster.SnapshotPlayback(Context.User!.Identity!.Name!) is not { } current)
             await Clients.Caller.SendAsync("PlaybackStopped");
-            return;
-        }
-        var (music, enqueuerId) = _musicBroadcaster.NowPlaying.Value;
-        var position = _musicBroadcaster.RoomPlaybackState.Position;
-        await SetNowPlaying(Clients.Caller, music, _userManager.FindUserById(enqueuerId)!.Name,
-            position,
-            _musicBroadcaster.CurrentLikeCount, _musicBroadcaster.HasLiked(Context.User!.Identity!.Name!));
+        else await SendPlaybackToCaller(current);
+        return _musicBroadcaster.QueueRevision;
     }
+
+    private Task SendPlaybackToCaller(MusicBroadcaster.PlaybackSnapshot current) => SetNowPlaying(Clients.Caller,
+        current.Music, current.EnqueuerName, current.Position, current.LikeCount, current.HasLiked, current.Paused);
 
     public async Task<int> LikeCurrentSong(string playbackId)
     {
@@ -129,58 +149,105 @@ public class MusicHub : Microsoft.AspNetCore.SignalR.Hub
 
     public RoomEvent[] GetRoomEvents() => _timeline.Snapshot();
 
-    public Task SeekTo(string songId, double seconds) => _musicBroadcaster.SeekTo(songId, seconds);
+    public Task SeekTo(string playbackId, double seconds) { Require(Rules.Options.GuestsSeek); Rules.Record(_userManager.FindUserById(Actor)?.Name??"访客","调整进度"); return _musicBroadcaster.SeekTo(playbackId, seconds); }
 
-    public record MusicEnqueueOrder(string ActionId, Music Music, string EnqueuerName);
+    public record MusicEnqueueOrder(string ActionId, Music Music, string EnqueuerName,string? EnqueuerId=null);
+    private string Actor=>Context.User!.Identity!.Name!;
+    private Studio Rules=>_musicBroadcaster.Studio;
+    private void Require(bool allowed){
+        if(!GetRoomPermissions() && (!allowed || Rules.Restricted(Actor,"kick")))throw new HubException("仅房主可操作");
+    }
 
     public async Task<IEnumerable<MusicEnqueueOrder>> GetMusicQueue() =>
         (await _musicBroadcaster.GetQueueState()).Entries;
 
     public Task<MusicBroadcaster.QueueState> GetQueueState() => _musicBroadcaster.GetQueueState();
+    public Task<MusicBroadcaster.PreparedPlayback?> GetPreparedPlayback() => _musicBroadcaster.GetPreparedPlayback();
     public Task<PlaybackHistoryState> GetPlaybackHistory() => _musicBroadcaster.GetPlaybackHistory();
 
     public Task<(bool Paused, double Position)> ToggleRoomPlayback()
     {
-        var user = _userManager.FindUserById(Context.User!.Identity!.Name!);
-        var isOwner = user?.MusicApiServiceBindings.TryGetValue("NeteaseCloudMusic", out var neteaseId) == true
-            && neteaseId == _ownerNeteaseId && _ownerNeteaseId.Length > 0;
-        return _musicBroadcaster.ToggleRoomPlayback(Context.User.Identity.Name!, isOwner);
+        var userId = Context.User!.Identity!.Name!;
+        return _musicBroadcaster.ToggleRoomPlayback(userId, _userManager.IsRoomOwner(userId));
     }
 
-    public bool GetRoomPermissions()
+    public bool GetRoomPermissions() => _userManager.IsRoomOwner(Context.User?.Identity?.Name);
+
+    // Diagnostic samples belong to a live output connection, never to listening
+    // history. A participant's estimate is never used to move the room clock.
+    private sealed record OffsetSample(string User, string Track, long At, int Delta, int Rtt);
+    private static readonly Dictionary<string, OffsetSample> Offsets = new();
+    public sealed record SyncPeer(string Name, int? OffsetMs, int? RttMs, bool Me);
+    public sealed record ClockReply(string PlaybackId, double Position, bool Paused, SyncPeer[]? Peers);
+
+    public ClockReply? SamplePlayback(string playbackId, int? offsetMs, int? rttMs, bool includePeers)
     {
-        var user = _userManager.FindUserById(Context.User!.Identity!.Name!);
-        return user?.MusicApiServiceBindings.TryGetValue("NeteaseCloudMusic", out var neteaseId) == true
-            && neteaseId == _ownerNeteaseId && _ownerNeteaseId.Length > 0;
+        var user = Actor;
+        var current = _musicBroadcaster.SnapshotPlayback(user);
+        var at = Environment.TickCount64;
+        var connection = Context.ConnectionId;
+        SyncPeer[]? peers = null;
+        lock (UserConnectionsLock)
+        {
+            if (current == null || current.Music.PlaybackId != playbackId || current.Paused ||
+                offsetMs is not (>= -30000 and <= 30000) || rttMs is not (>= 0 and <= 500) ||
+                !UserConnections.TryGetValue(user, out var own) || !own.Contains(connection))
+                Offsets.Remove(connection);
+            else
+                Offsets[connection] = new(user, playbackId, at, offsetMs.Value, rttMs.Value);
+            if (includePeers && current is { Paused: false } && current.Music.PlaybackId == playbackId)
+            {
+                var recent = Offsets.Values.Where(x => x.Track == playbackId && at - x.At < 15000)
+                    .GroupBy(x => x.User).ToDictionary(x => x.Key, x => x.MaxBy(s => s.At));
+                peers = OnlineUsers.Select(id =>
+                {
+                    var sample = recent.GetValueOrDefault(id);
+                    return new SyncPeer(_userManager.FindUserById(id)?.Name ?? "访客",
+                        sample?.Delta, sample?.Rtt, id == user);
+                }).OrderByDescending(x => x.Me).ToArray();
+            }
+        }
+        if (current == null) return null;
+        return new(current.Music.PlaybackId, current.Position, current.Paused, peers);
     }
 
     public void ReportListening(string? playbackId, double position)
     {
         if (_musicBroadcaster.NowPlaying is not { } current || playbackId != current.music.PlaybackId
+            || _musicBroadcaster.RoomPlaybackState.Paused
             || current.music.StartAt > DateTimeOffset.UtcNow || !double.IsFinite(position)
             || position < 0 || position > current.music.Length / 1000.0 + 0.5)
         {
             _listening.End(Context.ConnectionId);
+            _sync?.End(Context.ConnectionId);
             return;
         }
-        _listening.Report(Context.ConnectionId, Context.User!.Identity!.Name!, current.music.PlaybackId, position);
+        var userId = Context.User!.Identity!.Name!;
+        _listening.Report(Context.ConnectionId, _userManager.ListeningIds(userId)[0], current.music.PlaybackId, position,
+            _musicBroadcaster.Reports, _userManager.FindUserById(userId)?.Name);
+        _sync?.Report(Context.ConnectionId, Context.User.Identity.Name!, current.music, position);
     }
 
-    public Task<bool> RemoveQueuedSong(string actionId) => _musicBroadcaster.RemoveQueuedSong(actionId);
+    public Task<bool> RemoveQueuedSong(string actionId) { Require(true);return _musicBroadcaster.RemoveQueuedSong(actionId,Actor,GetRoomPermissions()||Rules.Options.GuestsDelete); }
+
+    public Task<bool> MoveQueuedSong(string actionId, string targetActionId, bool after) { Require(Rules.Options.GuestsMove); Rules.Record(_userManager.FindUserById(Actor)?.Name??"访客","调整队列"); return _musicBroadcaster.MoveQueuedSong(actionId, targetActionId, after); }
 
     public async Task NextSong()
     {
+        Require(Rules.Options.GuestsSkip);
         await _musicBroadcaster.NextSong(Context.User!.Identity!.Name!);
     }
 
     public async Task TopSong(string actionId)
     {
+        Require(Rules.Options.GuestsMove);
+        Rules.Record(_userManager.FindUserById(Actor)?.Name??"访客","置顶歌曲");
         await _musicBroadcaster.TopSong(actionId, Context.User!.Identity!.Name!);
     }
 
     public async Task Rename(string newName)
     {
-        _userManager.RenameUserById(Context.User!.Identity!.Name!, newName);
+        await _userManager.RenameUserByIdAsync(Context.User!.Identity!.Name!, newName);
         await OnlineUserRename(Context.User.Identity.Name!);
     }
 
@@ -191,15 +258,20 @@ public class MusicHub : Microsoft.AspNetCore.SignalR.Hub
         string[] users;
         lock (UserConnectionsLock)
             users = OnlineUsers.ToArray();
-        return users.Select(x => new User(x, _userManager.FindUserById(x)!.Name, _listening.Seconds(x))).ToList();
+        return users.Select(x => new User(x, _userManager.FindUserById(x)!.Name, _userManager.ListeningIds(x).Sum(_listening.Seconds))).ToList();
     }
 
+    public async Task ReactChat(string id){
+        Require(!Rules.Restricted(Actor,"chat"));
+        await _timeline.React(id,Actor);
+    }
     public async Task ChatSay(string content)
     {
         content = content.Trim();
         if (content.Length is 0 or > 500) throw new HubException("消息长度应为 1–500 个字。");
         var userId = Context.User!.Identity!.Name!;
-        await _timeline.Publish("chat", userId, content);
+        Require(!Rules.Restricted(Actor,"chat"));
+        await _timeline.Publish("chat", userId, content, _musicBroadcaster.NowPlaying?.music);
     }
 
     #endregion
@@ -209,9 +281,9 @@ public class MusicHub : Microsoft.AspNetCore.SignalR.Hub
         PlayableMusic music,
         string enqueuerName,
         double playedTime,
-        int likeCount, bool hasLiked)
+        int likeCount, bool hasLiked, bool paused)
     {
-        await target.SendAsync(nameof(SetNowPlaying), music, enqueuerName, playedTime, likeCount, hasLiked);
+        await target.SendAsync(nameof(SetNowPlaying), music, enqueuerName, playedTime, likeCount, hasLiked, paused);
     }
 
     private async Task OnlineUserLogin(IClientProxy target, string id)

@@ -1,0 +1,5 @@
+services:
+  backend:
+    environment:
+      MusicApi__Bilibili__Enabled: "true"
+      MusicApi__Bilibili__SESSDATA: "${MUSICPARTY_BILIBILI_SESSDATA:?Set the room owner's Bilibili SESSDATA}"

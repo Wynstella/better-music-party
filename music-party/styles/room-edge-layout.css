@@ -1,0 +1,162 @@
+.open-room.party-app {
+  --room-edge: clamp(14px, 1.6vw, 30px);
+}
+
+.open-room .open-room-header, .open-room .open-room-footer {
+  width: 100%;
+  padding-inline: var(--room-edge);
+}
+
+.open-room .open-room-footer {
+  bottom: max(17px, env(safe-area-inset-bottom, 0px));
+}
+
+.open-room .open-room-header {
+  position: relative;
+  z-index: 5;
+}
+
+@media (min-width: 860px) {
+  .open-room.party-app {
+    --room-chat-width: clamp(216px, 18vw, 296px);
+    --room-chat-bottom: max(var(--room-edge), env(safe-area-inset-bottom, 0px));
+  }
+
+  .open-room .open-room-grid {
+    width: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    padding-inline-start: clamp(32px, 6vw, 128px);
+    padding-inline-end: calc(var(--room-chat-width) + var(--room-edge) + clamp(22px, 3vw, 54px));
+  }
+
+  .open-room .open-room-player {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    gap: clamp(24px, 3.5vw, 66px);
+  }
+
+  .open-room .open-room-art {
+    width: min(100%, 560px, 56dvh);
+  }
+
+  .open-room .open-room-song-title {
+    font-size: clamp(32px, 4.15vw, 68px);
+    line-height: 1.14;
+    letter-spacing: -.012em;
+  }
+
+  .open-room .open-room-lyrics .lyric-stage {
+    --amll-lp-font-size: clamp(20px, 2.25vw, 36px);
+  }
+
+  .open-room .open-room-side {
+    position: fixed;
+    right: var(--room-edge);
+    bottom: var(--room-chat-bottom);
+    width: var(--room-chat-width);
+    height: clamp(164px, 30dvh, 306px);
+    z-index: 3;
+  }
+}
+
+@media (min-width: 860px) and (max-width: 1060px) {
+  .open-room.party-app {
+    --room-chat-bottom: max(104px, calc(env(safe-area-inset-bottom, 0px) + 80px));
+  }
+}
+
+.open-room .room-presence-panel {
+  inset: 0 calc(100% + 10px) auto auto;
+  max-height: calc(100dvh - 88px);
+  overflow: auto;
+  transform-origin: top right;
+  transform: translateX(12px);
+  clip-path: inset(0 0 0 100% round 16px);
+  transition:
+    transform 260ms cubic-bezier(.22, 1, .36, 1),
+    clip-path 260ms cubic-bezier(.22, 1, .36, 1),
+    opacity 150ms ease,
+    visibility 0s linear 260ms;
+}
+
+.open-room .room-presence-panel[data-open=true] {
+  transform: translateX(0);
+  clip-path: inset(0 0 0 0 round 16px);
+  transition-delay: 0s;
+}
+
+@media (max-width: 580px) {
+  .open-room .room-presence-panel {
+    inset: calc(100% + 8px) 0 auto auto;
+    width: min(280px, calc(100vw - 84px));
+  }
+}
+
+.open-room .open-room-header .room-settings-button.chakra-button,
+.open-room .open-room-footer .open-room-discovery .chakra-button,
+.open-room > .room-mobile-chat.chakra-button,
+.open-room .open-room-footer .open-room-capsule {
+  background: #fff;
+  color: #1b202a;
+  border-color: transparent;
+  box-shadow: 0 6px 20px rgb(19 26 38 / 10%);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.open-room .open-room-header .room-settings-button.chakra-button:hover,
+.open-room .open-room-footer .open-room-discovery .chakra-button:hover,
+.open-room > .room-mobile-chat.chakra-button:hover {
+  background: #fff;
+  box-shadow: 0 7px 22px rgb(19 26 38 / 18%);
+}
+
+html:not([data-theme=dark]) .open-room .open-room-footer {
+  --capsule-accent: var(--cover-ink, #1b202a);
+  --capsule-glyph: #fff;
+}
+
+html[data-theme=dark] .open-room .open-room-footer {
+  --capsule-accent: color-mix(in srgb, rgb(var(--stage-glow, var(--theme-rgb, 36, 153, 122))) 74%, #f4f8fb);
+  --capsule-glyph: #121c22;
+}
+
+.open-room .open-room-footer .open-room-capsule {
+  --room-ink: #1b202a;
+  --room-quiet: #4f5c66;
+  --room-line: #232d3b29;
+}
+
+.open-room .open-room-footer .open-room-capsule .main-play-button.chakra-button {
+  background: #fff;
+  color: var(--capsule-accent);
+  box-shadow: inset 0 0 0 1.5px currentColor, 0 2px 10px rgb(19 26 38 / 9%);
+}
+
+.open-room .open-room-footer .open-room-discovery .liked-button.chakra-button {
+  color: var(--capsule-accent);
+}
+
+.open-room .open-room-footer .open-room-discovery .favorite-button.chakra-button[aria-pressed=true] {
+  color: #c42e52;
+}
+
+@media (max-width: 859px) {
+  .open-room > .room-mobile-chat.chakra-button {
+    position: fixed;
+    right: var(--room-edge);
+    bottom: calc(max(17px, env(safe-area-inset-bottom, 0px)) + 50px);
+    z-index: 5;
+    transition: bottom 320ms var(--capsule-ease, ease);
+  }
+
+  .open-room:has(.open-room-capsule[data-expanded=true]) > .room-mobile-chat {
+    bottom: calc(max(17px, env(safe-area-inset-bottom, 0px)) + 74px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .open-room .room-presence-panel,
+  .open-room > .room-mobile-chat.chakra-button {
+    transition: none;
+  }
+}

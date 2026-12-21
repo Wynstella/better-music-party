@@ -10,8 +10,9 @@ public sealed class RoomMaintenance : BackgroundService
     private readonly ListeningTotals _totals;
     private readonly ILogger<RoomMaintenance> _logger;
 
-    public RoomMaintenance(MusicBroadcaster room, IHubContext<MusicHub> hub, ListeningTotals totals, ILogger<RoomMaintenance> logger)
-    { _room = room; _hub = hub; _totals = totals; _logger = logger; }
+    private readonly ListeningReports? _reports;
+    public RoomMaintenance(MusicBroadcaster room, IHubContext<MusicHub> hub, ListeningTotals totals, ILogger<RoomMaintenance> logger, ListeningReports? reports = null)
+    { _reports = reports; _room = room; _hub = hub; _totals = totals; _logger = logger; }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -21,7 +22,7 @@ public sealed class RoomMaintenance : BackgroundService
         {
             while (await timer.WaitForNextTickAsync(stoppingToken))
             {
-                SaveTotals();
+                SaveTotals(false);
                 try
                 {
                     var state = await _room.MaintainPlaybackHistory();
@@ -37,9 +38,9 @@ public sealed class RoomMaintenance : BackgroundService
         finally { SaveTotals(); }
     }
 
-    private void SaveTotals()
+    private void SaveTotals(bool force=true)
     {
-        try { _totals.Save(); }
+        try { _totals.Save(); _reports?.Save(force); }
         catch (IOException) { _logger.LogWarning("Could not save listening totals."); }
         catch (UnauthorizedAccessException) { _logger.LogWarning("Could not save listening totals."); }
     }

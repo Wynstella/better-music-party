@@ -1,7 +1,23 @@
 export const AUDIO_HELPER = 'http://127.0.0.1:47836/v1';
 const TOKEN_KEY = 'music-party.mpv-token';
 export type MpvDevice = { name: string; description: string };
-export type MpvState = { position: number; duration: number; paused: boolean; active: boolean };
+export type MpvState = {
+  position: number;
+  duration: number;
+  paused: boolean;
+  active: boolean;
+  openMilliseconds?: number | null;
+  sampleRate?: number | null;
+  usedPrepared?: boolean;
+  format?: string | null;
+  sampleFormat?: string | null;
+  codec?: string | null;
+  bitDepth?: number | null;
+  bitrate?: number | null;
+  device?: string | null;
+  exclusiveRequested?: boolean | null;
+  exclusiveVerified?: boolean | null;
+};
 export type MpvPreferences = { device: string; exclusive: boolean; volume: number };
 
 export function helperToken() { try { return localStorage.getItem(TOKEN_KEY) ?? ''; } catch { return ''; } }
@@ -41,6 +57,7 @@ export function stopHelperOnPageExit(session: string) {
 export async function pairHelper(code: string) {
   const result = await helperRequest<{ token: string }>('pair', { code: code.trim() });
   localStorage.setItem(TOKEN_KEY, result.token);
+  window.dispatchEvent(new Event('music-party-local-paired'));
 }
 
 let localPairing: Promise<boolean> | undefined;

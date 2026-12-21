@@ -1,123 +1,45 @@
-import {
-  Text,
-  Skeleton,
-  Stack,
-  Accordion,
-  useToast,
-  Flex,
-  Select,
-} from "@chakra-ui/react";
-import { useEffect, useState } from "react";
-import * as api from "../api/api";
-import { toastError } from "../utils/toast";
-import { Playlist } from "./playlist";
-import { OpenCatalog } from "./songrows";
-import { DailyPlaylist } from "./dailyplaylist";
-
+import { Accordion, Button, Skeleton, Stack, Text } from '@chakra-ui/react';
+import { useEffect, useState } from 'react';
+import * as api from '../api/api';
+import { DailyPlaylist } from './dailyplaylist';
 import { HistoryPlaylist } from './historyplaylist';
+import { Playlist } from './playlist';
+import { OpenCatalog } from './songrows';
 
-export const MyPlaylist = (props: {
-  apis: string[];
+export const MyPlaylist = ({ enabledApis, apiName, platformError, enqueue, onOpen, onLogin }: {
+  enabledApis: string[];
+  apiName?: string;
+  platformError: boolean;
   enqueue: (id: string, apiName: string) => Promise<void>;
   onOpen: OpenCatalog;
   onLogin: () => void;
 }) => {
-  const [canshow, setCanshow] = useState(false);
-  const [playlists, setPlaylists] = useState<api.Playlist[]>([]);
-  const [needBind, setNeedBind] = useState(false);
-  const [apiName, setApiName] = useState("");
-  const [playlistCache, setPlaylistCache] = useState<
-    Map<string, api.Playlist[]>
-  >(new Map<string, api.Playlist[]>());
-  const [someHook, setSomeHook] = useState(0);
-  const [apis, setApis] = useState<string[]>([]);
-  const t = useToast();
+  const [cache, setCache] = useState<Record<string, api.Playlist[]>>({});
+  const [failedPlatform, setFailedPlatform] = useState('');
+  const playlists = apiName ? cache[apiName] : undefined;
 
   useEffect(() => {
-    api.getBindInfo().then((info: { key: string; value: string }[]) => {
-      setApis(info.map((x) => x.key));
-      if (info.length > 0) {
-        const defaultApi = info[0].key;
-        setApiName(defaultApi);
-      } else {
-        setNeedBind(true);
-        setCanshow(true);
-      }
-    });
-  }, []);
+    if (!apiName || playlists || failedPlatform === apiName) return;
+    let active = true;
+    api.getMyPlaylist(apiName).then(result => {
+      if (!Array.isArray(result)) throw new Error('歌单格式异常');
+      if (active) setCache(current => ({ ...current, [apiName]: result }));
+    }).catch(() => { if (active) setFailedPlatform(apiName); });
+    return () => { active = false; };
+  }, [apiName, playlists, failedPlatform]);
 
-  useEffect(() => {
-    if (!apiName) return;
-    if (playlistCache.has(apiName)) {
-      setPlaylists(playlistCache.get(apiName)!);
-      setSomeHook((n) => n + 1);
-    } else {
-      api
-        .getMyPlaylist(apiName)
-        .then((resp) => {
-          setPlaylists(resp);
-          setSomeHook((n) => n + 1);
-          setCanshow(true);
-          setPlaylistCache((c) => c.set(apiName, resp));
-        })
-        .catch((err) => {
-          toastError(t, err);
-        });
-    }
-  }, [apiName]);
-
-  return (
-    <Stack>
-      {props.apis.includes('NeteaseCloudMusic') && <Accordion allowToggle allowMultiple={false} reduceMotion mb={3}>
-        <DailyPlaylist enqueue={id => props.enqueue(id, 'NeteaseCloudMusic')} onOpen={props.onOpen} onLogin={props.onLogin} />
-        <HistoryPlaylist enqueue={id => props.enqueue(id, 'NeteaseCloudMusic')} onOpen={props.onOpen} onLogin={props.onLogin} />
-      </Accordion>}
-      {canshow ? (
-        needBind ? (
-          <Text>
-            请绑定你的音乐平台账户后刷新页面
-          </Text>
-        ) : (
-          <>
-            <Flex flexDirection={"row"} alignItems={"center"} mb={4}>
-              <Text>选择平台</Text>
-              <Select
-                ml={2}
-                flex={1}
-                onChange={(e) => {
-                  setApiName(e.target.value);
-                }}
-                defaultValue={apiName}
-              >
-                {apis.map((a) => {
-                  return <option key={a}>{a}</option>;
-                })}
-              </Select>
-            </Flex>
-            <Accordion allowMultiple key={someHook}>
-              {playlists.map((p) => (
-                <Playlist
-                  key={p.id}
-                  id={p.id}
-                  name={p.name}
-                  apiName={apiName}
-                  enqueue={props.enqueue}
-                  onOpen={props.onOpen}
-                />
-              ))}
-            </Accordion>
-          </>
-        )
-      ) : (
-        <>
-          <Skeleton height="20px" />
-          <Skeleton height="20px" />
-          <Skeleton height="20px" />
-          <Skeleton height="20px" />
-          <Skeleton height="20px" />
-          <Skeleton height="20px" />
-        </>
-      )}
-    </Stack>
-  );
+  return <Stack>
+    {enabledApis.includes('NeteaseCloudMusic') && <Accordion allowToggle allowMultiple={false} reduceMotion mb={3}>
+      <DailyPlaylist enqueue={id => enqueue(id, 'NeteaseCloudMusic')} onOpen={onOpen} onLogin={onLogin} />
+      <HistoryPlaylist enqueue={id => enqueue(id, 'NeteaseCloudMusic')} onOpen={onOpen} onLogin={onLogin} />
+    </Accordion>}
+    {platformError ? <Text role="alert">平台列表加载失败，请刷新重试。</Text>
+      : apiName === '' ? <Text>请在设置中绑定音乐平台。</Text>
+      : apiName && failedPlatform === apiName ? <Button onClick={() => setFailedPlatform('')}>重新加载歌单</Button>
+      : !playlists || !apiName ? <Stack aria-label="正在加载歌单"><Skeleton height="20px" /><Skeleton height="20px" /></Stack>
+      : playlists.length === 0 ? <Text>这个平台还没有歌单。</Text>
+      : <Accordion allowMultiple key={apiName}>{playlists.map(p =>
+          <Playlist key={p.id} id={p.id} name={p.name} apiName={apiName} enqueue={enqueue} onOpen={onOpen} />
+        )}</Accordion>}
+  </Stack>;
 };

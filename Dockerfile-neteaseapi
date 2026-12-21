@@ -1,3 +1,6 @@
-FROM node:slim
-RUN npm install -g NeteaseCloudMusicApi
-ENTRYPOINT [ "NeteaseCloudMusicApi" ]
+FROM node:24-bookworm-slim
+WORKDIR /opt/netease
+COPY scripts/netease-provider/package.json scripts/netease-provider/package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+EXPOSE 3000
+ENTRYPOINT [ "node", "node_modules/NeteaseCloudMusicApi/app.js" ]

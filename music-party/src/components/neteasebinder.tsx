@@ -1,13 +1,12 @@
+import { ModalContent, WindowOverlay } from './windowmotion';
 import {
   Text,
   Button,
-  Drawer,
-  DrawerBody,
-  DrawerCloseButton,
-  DrawerContent,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerOverlay,
+  Modal,
+  ModalBody,
+  ModalCloseButton,
+  ModalFooter,
+  ModalHeader,
   Image,
   Flex,
   Input,
@@ -74,6 +73,7 @@ export const NeteaseBinder = (props: {}) => {
 
   const createQr = async () => {
     setQrLoading(true);
+    setQrImage('');
     setQrStatus('等待扫码');
     try {
       const result = await api.startNeteaseQrLogin();
@@ -90,18 +90,18 @@ export const NeteaseBinder = (props: {}) => {
       <Button ref={btnRef} colorScheme='pink' onClick={onOpen}>
         绑定网易云音乐账号
       </Button>
-      <Drawer
+      <Modal
         isOpen={isOpen}
-        placement='left'
+        isCentered scrollBehavior="inside" size="lg"
         onClose={onClose}
         finalFocusRef={btnRef}
       >
-        <DrawerOverlay />
-        <DrawerContent>
-          <DrawerCloseButton />
-          <DrawerHeader>绑定网易云账号</DrawerHeader>
+        <WindowOverlay />
+        <ModalContent className="party-subwindow" origin={btnRef}>
+          <ModalCloseButton aria-label="关闭账号绑定" />
+          <ModalHeader>绑定网易云账号</ModalHeader>
 
-          <DrawerBody>
+          <ModalBody>
             <Stack spacing={3} mb={6} align="center">
               <Button colorScheme='pink' onClick={createQr} isLoading={qrLoading} width="100%">
                 {qrImage ? '刷新登录二维码' : '扫码登录并绑定'}
@@ -112,7 +112,7 @@ export const NeteaseBinder = (props: {}) => {
                 扫码授权仅绑定到当前访客，用于读取歌单、关注歌手和收藏歌曲。
               </Text>
             </Stack>
-            <Text fontSize="sm" fontWeight="semibold" mb={2}>也可以搜索公开账号绑定歌单</Text>
+            <Text fontSize="sm" fontWeight="semibold" mb={2}>搜索网易云公开歌单</Text>
             <Flex>
               <Input
                 flex={1}
@@ -145,7 +145,7 @@ export const NeteaseBinder = (props: {}) => {
                               'NeteaseCloudMusic'
                             );
                             t({
-                              title: '绑定成功！',
+                              title: '已绑定公开歌单',
                               status: 'success',
                               duration: 5000,
                               position: 'top-right',
@@ -165,22 +165,22 @@ export const NeteaseBinder = (props: {}) => {
                           }
                         }}
                       >
-                        绑定
+                        绑定歌单
                       </Button>
                     </Flex>
                   </ListItem>
                 );
               })}
             </List>
-          </DrawerBody>
+          </ModalBody>
 
-          <DrawerFooter>
+          <ModalFooter>
             <Button variant='outline' mr={3} onClick={onClose}>
               取消
             </Button>
-          </DrawerFooter>
-        </DrawerContent>
-      </Drawer>
+          </ModalFooter>
+        </ModalContent>
+      </Modal>
     </>
   );
 };

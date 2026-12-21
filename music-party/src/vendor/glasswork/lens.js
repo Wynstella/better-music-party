@@ -197,8 +197,8 @@ function lensTiles(radius, bezel, corner, power) {
     return entry;
   }
   const { size, tiles } = tilePixels(radius, bezel, corner, power);
-  // Encoded with toBlob, which compresses off the main thread, and kept as
-  // object URLs for as long as the page lives (a rim's tiles are small).
+  // Data URLs are owned by the bounded cache and the SVGs currently using
+  // them. Eviction does not leave a Blob registered for the life of the tab.
   entry = Promise.all(tiles.map((tile) => {
     const canvas = document.createElement('canvas');
     canvas.width = tile.width;
@@ -208,7 +208,11 @@ function lensTiles(radius, bezel, corner, power) {
     image.data.set(tile.data);
     context.putImageData(image, 0, 0);
     return new Promise((resolve) => canvas.toBlob(resolve, 'image/png')).then(async (blob) => {
-      const url = blob ? URL.createObjectURL(blob) : canvas.toDataURL('image/png');
+      const url = blob ? await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(reader.result || canvas.toDataURL('image/png'));
+        reader.readAsDataURL(blob);
+      }) : canvas.toDataURL('image/png');
       const decoded = new Image();
       decoded.src = url;
       await decoded.decode().catch(() => {});
@@ -303,6 +307,8 @@ export function liquidGlass(el, options = {}) {
   let frame = 0;
   let lastChange = 0;
   let settle = 0;
+  let retiring = null;
+  let retireFrame = 0;
   let observer = null;
   const api = {
     supported,
@@ -327,6 +333,14 @@ export function liquidGlass(el, options = {}) {
     el.style.removeProperty(opts.property);
     current?.lens.host.remove();
     current = null;
+    removeRetiringFilter();
+  }
+
+  function removeRetiringFilter() {
+    cancelAnimationFrame(retireFrame);
+    retireFrame = 0;
+    retiring?.remove();
+    retiring = null;
   }
 
   function setScale(lens, bezel) {
@@ -355,6 +369,7 @@ export function liquidGlass(el, options = {}) {
     const key = `${radius}:${bezel}:${corner.toFixed(3)}:${opts.power.toFixed(3)}:${split}`;
     api.bezel = bezel;
     if (current?.key === key) {
+      token += 1;
       if (current.width !== width || current.height !== height) {
         placeFilter(current.lens, width, height);
         current.width = width;
@@ -394,7 +409,11 @@ export function liquidGlass(el, options = {}) {
     current = { key, lens, width, height };
     el.style.setProperty(opts.property, `url(#${lens.id})`);
     // Let the new filter draw before the old one goes.
-    if (previous) requestAnimationFrame(() => requestAnimationFrame(() => previous.lens.host.remove()));
+    if (previous) {
+      removeRetiringFilter();
+      retiring = previous.lens.host;
+      retireFrame = requestAnimationFrame(() => { retireFrame = requestAnimationFrame(removeRetiringFilter); });
+    }
   }
 
   function schedule() {

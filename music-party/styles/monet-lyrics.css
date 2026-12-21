@@ -1,0 +1,317 @@
+.lyric-stage {
+  --lyric-font: var(--font-ui);
+  --lyric-ink: var(--amll-lp-color, currentColor);
+  --lyric-ink-filled: var(--room-lyric-accent, color-mix(in srgb, var(--lyric-ink) 90%, var(--cover-ink, var(--lyric-ink))));
+  --lyric-ink-unfilled: var(
+    --monet-lyric-unfilled,
+    color-mix(in srgb, var(--room-lyric-accent, var(--lyric-ink)) 26%, color-mix(in srgb, var(--lyric-ink) 36%, transparent))
+  );
+  --lyric-glow-color: var(
+    --monet-lyric-glow,
+    color-mix(in srgb, rgb(var(--stage-glow, var(--theme-rgb, 36, 153, 122))) 78%, var(--room-lyric-accent, var(--lyric-ink)))
+  );
+  --lyric-hover-surface: var(
+    --monet-lyric-hover,
+    color-mix(in srgb, var(--lyric-ink) 9%, transparent)
+  );
+  --lyric-focus-ring: var(
+    --monet-lyric-focus,
+    color-mix(in srgb, var(--lyric-ink) 55%, transparent)
+  );
+
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  font-family: var(--lyric-font);
+  color: color-mix(in srgb, var(--room-lyric-accent, var(--lyric-ink)) 22%, var(--lyric-ink));
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.lyric-stage[data-empty='true'] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.lyric-viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  touch-action: pan-x;
+  overscroll-behavior: contain;
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 11%,
+    #000 87%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    #000 11%,
+    #000 87%,
+    transparent 100%
+  );
+}
+
+.lyric-rail {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: clamp(0.65rem, 1.4vh, 1.15rem);
+  padding: 0 clamp(0.85rem, 2.4vw, 2.25rem);
+  box-sizing: border-box;
+  /* Let the compositor release a long lyric rail when it comes to rest. */
+}
+
+.lyric-row {
+  appearance: none;
+  -webkit-appearance: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.32em;
+  width: 100%;
+  margin: 0;
+  padding: clamp(0.45rem, 1vh, 0.72rem) clamp(0.65rem, 1.5vw, 1rem);
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: color-mix(in srgb, var(--room-lyric-accent, var(--lyric-ink)) 22%, var(--lyric-ink));
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transform-origin: left center;
+  opacity: var(--lyric-row-opacity, 0.56);
+  transform: scale(var(--lyric-row-scale, 0.96));
+  filter: blur(var(--lyric-row-blur, 0px));
+  transition:
+    opacity 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 240ms ease-out,
+    background-color 220ms ease;
+}
+
+.lyric-row[data-duet='true'] {
+  align-items: flex-end;
+  text-align: right;
+  transform-origin: right center;
+}
+
+.lyric-row[data-state='active'] {
+  opacity: 1;
+  transform: scale(1);
+  filter: blur(0px);
+}
+
+.lyric-stage[data-browsing='true'] .lyric-row:not([data-state='active']) {
+  opacity: max(0.76, var(--lyric-row-opacity, 0.76));
+  filter: blur(0px);
+}
+
+.lyric-row:hover {
+  opacity: 0.94;
+  transform: scale(0.992);
+  filter: blur(0px);
+  background-color: var(--lyric-hover-surface);
+}
+
+.lyric-row[data-state='active']:hover {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.lyric-row:focus-visible {
+  outline: 2px solid var(--lyric-focus-ring);
+  outline-offset: 2px;
+  opacity: 0.96;
+  filter: blur(0px);
+}
+
+.lyric-main {
+  display: block;
+  width: 100%;
+  font-size: calc(clamp(1.35rem, 2.55vw, 2.4rem) * var(--lyric-font-scale, 1));
+  font-weight: 560;
+  line-height: 1.38;
+  letter-spacing: -0.012em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.lyric-row[data-bg='true'] .lyric-main {
+  font-size: calc(clamp(1.06rem, 1.9vw, 1.48rem) * var(--lyric-font-scale, 1));
+}
+
+.lyric-row[data-state='active'] .lyric-main {
+  font-weight: 680;
+}
+
+.lyric-word {
+  display: inline;
+  color: inherit;
+}
+
+.lyric-row[data-state='active'] .lyric-word {
+  --_p: clamp(0, var(--word-progress, 0), 1);
+  --_g: clamp(0, var(--word-glow, 0), 1);
+  --_lead: calc(var(--_p) * 108% - 8%);
+  --_trail: calc(var(--_p) * 108%);
+  background-image: linear-gradient(
+    90deg,
+    var(--lyric-ink-filled) 0%,
+    var(--lyric-ink-filled) var(--_lead),
+    var(--lyric-ink-unfilled) var(--_trail),
+    var(--lyric-ink-unfilled) 100%
+  );
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  text-shadow: 0 0 calc(16px * var(--_g))
+    color-mix(in srgb, var(--lyric-glow-color) calc(var(--_g) * 68%), transparent);
+}
+
+.lyric-row[data-state='active'][data-word-timed='false'] .lyric-word {
+  text-shadow: 0 0 calc(12px * var(--_g))
+    color-mix(in srgb, var(--lyric-glow-color) calc(var(--_g) * 44%), transparent);
+}
+
+.lyric-translation {
+  display: block;
+  width: 100%;
+  font-size: calc(clamp(0.84rem, 1.32vw, 1.02rem) * var(--lyric-font-scale, 1));
+  font-weight: 460;
+  line-height: 1.45;
+  color: inherit;
+  opacity: 0.72;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.lyric-row[data-state='active'] .lyric-translation {
+  font-weight: 520;
+  color: color-mix(in srgb, var(--room-lyric-accent, var(--lyric-ink)) 58%, var(--lyric-ink));
+  opacity: 0.88;
+}
+
+.lyric-roman {
+  display: block;
+  width: 100%;
+  font-size: calc(clamp(0.78rem, 1.15vw, 0.94rem) * var(--lyric-font-scale, 1));
+  font-weight: 440;
+  line-height: 1.42;
+  letter-spacing: 0.01em;
+  color: inherit;
+  opacity: 0.64;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.lyric-row[data-state='active'] .lyric-roman {
+  font-weight: 500;
+  color: color-mix(in srgb, var(--room-lyric-accent, var(--lyric-ink)) 48%, var(--lyric-ink));
+  opacity: 0.82;
+}
+
+.lyric-stage[data-hide-original='true'] .lyric-translation,
+.lyric-stage[data-hide-original='true'] .lyric-roman {
+  font-size: calc(clamp(1.05rem, 1.85vw, 1.55rem) * var(--lyric-font-scale, 1));
+  opacity: 0.78;
+}
+
+.lyric-stage[data-hide-original='true'] .lyric-row[data-state='active'] .lyric-translation,
+.lyric-stage[data-hide-original='true'] .lyric-row[data-state='active'] .lyric-roman {
+  font-weight: 600;
+  opacity: 1;
+}
+
+.lyric-row[data-empty-row='true'] {
+  padding-block: 0;
+  min-height: 0;
+  pointer-events: none;
+}
+
+.lyric-stage-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  padding: 1.5rem;
+  text-align: center;
+  font-size: 0.95rem;
+  opacity: 0.7;
+}
+
+.lyric-stage[data-lyric-scaled='true'] .lyrics-window .lyric-line {
+  font-size: calc(clamp(1.05rem, 1.8vw, 1.35rem) * var(--lyric-font-scale, 1));
+}
+
+.lyric-stage[data-lyric-scaled='true'] .lyrics-window > p {
+  font-size: calc(var(--chakra-fontSizes-lg, 1.125rem) * var(--lyric-font-scale, 1));
+}
+
+.lyric-stage[data-reduced-motion='true'] .lyric-row {
+  transform: none;
+  filter: none;
+  transition: none;
+}
+
+.lyric-stage[data-reduced-motion='true'] .lyric-row[data-state='active'] .lyric-word {
+  text-shadow: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lyric-row {
+    transform: none;
+    filter: none;
+    transition: none;
+  }
+
+  .lyric-row[data-state='active'] .lyric-word {
+    text-shadow: none;
+  }
+}
+
+.room-motion-cover { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; opacity:0; transition:opacity .45s ease; }
+.open-room-player .open-room-art {
+  --beat-ink: var(--cover-ink, var(--room-action));
+  box-shadow: 0 16px 42px #061d3033, 0 12px calc(56px + 42px * var(--kick,0)) calc(4px + 12px * var(--kick,0)) color-mix(in srgb,var(--beat-ink) 56%,transparent);
+}
+html[data-theme=dark] .open-room-player .open-room-art {
+  --beat-ink: color-mix(in srgb, var(--track-glow) 74%, #f4f8fb);
+}
+.lyric-row { position:relative; }
+.lyric-row[data-after-gap=true] { margin-top:22px; }
+.lyric-break { position:absolute; bottom:calc(100% + 1px); left:clamp(.65rem,1.5vw,1rem); display:flex; gap:7px; pointer-events:none; }
+.lyric-row[data-duet=true] .lyric-break { left:auto; right:clamp(.65rem,1.5vw,1rem); }
+.lyric-break i { width:7px; height:7px; border-radius:100%; background:currentColor; opacity:.5; }
+@media (prefers-reduced-motion:no-preference) {
+  .lyric-stage[data-playing=true] .lyric-break i { animation:beat-dot 1.5s ease-in-out infinite; }
+  .lyric-break i:nth-child(2) { animation-delay:.18s!important; }
+  .lyric-break i:nth-child(3) { animation-delay:.36s!important; }
+  .lyric-row[data-state=active] .lyric-word[data-sustain] {
+    position:relative; top:calc(-.055em * var(--word-glow,0));
+    text-shadow:0 0 calc(.32em * var(--word-glow,0)) color-mix(in srgb,var(--lyric-ink-filled) 38%,transparent);
+  }
+  .open-room-player .room-track-art-layer[data-track-enter=true] { animation-name:room-cover-arrive; }
+  .open-room-player .room-track-art-layer[aria-hidden=true] { animation:room-cover-depart var(--cover-duration,640ms) ease both; }
+  .room-track-lyric-stack [data-track-text=outgoing] { animation:room-lyrics-out 225ms ease both; }
+  .room-track-lyric-stack [data-track-text=incoming] { animation:room-lyrics-in 365ms 195ms ease-out both; }
+}
+@keyframes beat-dot { 50% { opacity:1; transform:translateY(-4px); } }
+@keyframes room-cover-arrive { from { opacity:0; transform:scale(1.045); } to { opacity:1; transform:none; } }
+@keyframes room-cover-depart { from { transform:none; } to { transform:scale(.965); opacity:0; } }
+@keyframes room-lyrics-out { to { opacity:0; transform:translateY(-7px); filter:blur(3px); } }
+@keyframes room-lyrics-in { from { opacity:0; transform:translateY(11px); filter:blur(2px); } to {opacity:1;transform:none;filter:none;} }

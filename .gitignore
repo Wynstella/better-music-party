@@ -427,3 +427,18 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# Machine-local desktop release bundles
+/MusicPartyLauncher/beta-*/
+
+# Local testing, reports and account data
+/.agent/
+/music-party/output/
+**/room-state.json
+**/listening-*.json
+**/room-reports.json
+**/library-cache.json
+**/users.dat
+**/keys/
+**/local-desktop.json
+**/*cookie*.txt

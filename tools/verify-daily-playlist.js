@@ -31,7 +31,14 @@ async (page) => {
       for (const part of (req.postData() || '').split('\x1e').filter(Boolean)) {
         const event = JSON.parse(part);
         if (event.protocol) { pending.push({}); continue; }
-        if (event.target === 'EnqueueMusic') enqueued.push(event.arguments);
+        if (event.target === 'EnqueueMusic') {
+          enqueued.push(event.arguments);
+          const song = songs.find(entry => entry.id === event.arguments[0]);
+          if (song) pending.push({ type: 1, target: 'RoomEvent', arguments: [{
+            id: `order-${enqueued.length}`, kind: 'order', sequence: enqueued.length, userId: 'daily-test',
+            name: '日推测试', sentAt: new Date().toISOString(), songId: song.id, songName: song.name, songArtists: song.artists,
+          }] });
+        }
         if (event.invocationId !== undefined) pending.push({ type: 3, invocationId: event.invocationId,
           result: event.target === 'GetQueueState' ? { revision: 1, entries: [] } : event.target === 'GetOnlineUsers' || event.target === 'GetRoomEvents' ? [] : null });
       }
@@ -59,7 +66,7 @@ async (page) => {
     await view.getByRole('button', { name: '刷新今日日推', exact: true }).click();
     await view.getByText(`${date} · 30 首推荐`, { exact: true }).waitFor();
     await view.getByRole('button', { name: '点歌 日推歌曲 1', exact: true }).click();
-    await view.getByText('「日推歌曲 1」已加入待播队列', { exact: true }).waitFor();
+    await view.locator('.room-track-notice[data-track-notice="ordered"]').getByText('日推歌曲 1', { exact: true }).waitFor();
     check(enqueued.some(args => args[0] === '1001' && args[1] === 'NeteaseCloudMusic'), 'Wrong recommendation enqueued');
     await view.getByRole('button', { name: '查看歌手 日推歌手', exact: true }).first().click();
     await view.getByRole('dialog').getByRole('heading', { name: '日推歌手', exact: true }).waitFor();

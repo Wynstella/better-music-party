@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
@@ -11,6 +12,7 @@ internal sealed class AudioHost : IDisposable
     private readonly string _directory;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly MpvPlayer _player = new();
+    internal TaskbarBridge Taskbar { get; } = new();
     private readonly CancellationTokenSource _shutdown = new();
     private readonly Dictionary<string, string> _tokens;
     private readonly object _pairLock = new();
@@ -18,6 +20,8 @@ internal sealed class AudioHost : IDisposable
     private Task? _watchdog;
     private string? _session;
     private string? _sessionOrigin;
+    private string _selectedEndpoint = "auto";
+    private long _lastHardwareStep;
     private DateTime _lastSync;
     private DateTime _attemptWindow;
     private int _attempts;
@@ -38,15 +42,17 @@ internal sealed class AudioHost : IDisposable
         MpvPath = MpvInstaller.Find(directory, File.Exists(settings) ? File.ReadAllText(settings) : null);
     }
 
-    public async Task StartAsync()
+    public async Task StartAsync(int port = 47836)
     {
         var builder = WebApplication.CreateSlimBuilder();
         builder.Logging.ClearProviders();
-        builder.WebHost.UseUrls("http://127.0.0.1:47836");
+        builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 16384);
         _app = builder.Build();
         _app.Use(async (context, next) =>
         {
+            using var request = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, _shutdown.Token);
+            context.RequestAborted = request.Token;
             var origin = context.Request.Headers.Origin.ToString();
             if (context.Request.Host.Host != "127.0.0.1" || !ValidOrigin(origin)) { context.Response.StatusCode = 403; return; }
             context.Response.Headers.AccessControlAllowOrigin = origin;
@@ -61,12 +67,7 @@ internal sealed class AudioHost : IDisposable
             }
             if (context.Request.Path != "/v1/pair" && context.Request.Path != "/v1/health" && context.Request.Path != "/v1/local-pair")
             {
-                var bearer = context.Request.Headers.Authorization.ToString();
-                lock (_pairLock)
-                {
-                    if (!_tokens.TryGetValue(origin, out var token) || !SecureEquals(bearer, "Bearer " + token))
-                    { context.Response.StatusCode = 401; return; }
-                }
+                if (!IsPaired(context)) { context.Response.StatusCode = 401; return; }
             }
             try { await next(context); }
             catch (OperationCanceledException) { if (!context.Response.HasStarted) context.Response.StatusCode = 408; }
@@ -76,7 +77,16 @@ internal sealed class AudioHost : IDisposable
                 if (!context.Response.HasStarted) { context.Response.StatusCode = 400; await context.Response.WriteAsJsonAsync(new { message = Message }); }
             }
         });
-        _app.MapGet("/v1/health", () => new { protocol = 1, name = "BetterMusicParty.Audio", processId = Environment.ProcessId });
+        _app.MapGet("/v1/health", () => new { protocol = 1, name = "BetterMusicParty.Audio", processId = Environment.ProcessId, taskbar = 2, mediaKeys = true, endpointVolume = true });
+        _app.MapPost("/v1/endpoint", QueryEndpoint);
+        _app.MapPost("/v1/taskbar/connect", async (HttpContext context, MiniFrame frame) =>
+            await Taskbar.StreamAsync(context, frame, () => IsPaired(context)));
+        _app.MapPost("/v1/taskbar/frame", (HttpContext context, MiniFrame frame) =>
+        {
+            if (!frame.Valid) return Results.BadRequest();
+            return Taskbar.Publish(context.Request.Headers.Origin.ToString(), frame)
+                ? Results.NoContent() : Results.Conflict();
+        });
         _app.MapPost("/v1/local-pair", async (HttpContext context) =>
         {
             var request = await context.Request.ReadFromJsonAsync<LocalPairRequest>();
@@ -113,6 +123,7 @@ internal sealed class AudioHost : IDisposable
                 var origin = context.Request.Headers.Origin.ToString();
                 var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
                 _tokens[origin] = token; SaveTokens(); PairCode = NewCode();
+                Taskbar.Disconnect(origin);
                 return Results.Ok(new { token });
             }
         });
@@ -132,14 +143,18 @@ internal sealed class AudioHost : IDisposable
             await _gate.WaitAsync(context.RequestAborted);
             try
             {
-                if (_session is not null) throw new InvalidOperationException("请先切回浏览器输出，再刷新设备列表。");
-                await _player.EnsureAsync(RequireMpv(), "auto", false, context.RequestAborted);
+                // Query the active pipe without reconfiguring or releasing the DAC.
+                if (_session is null)
+                    await _player.EnsureAsync(RequireMpv(), "auto", false, context.RequestAborted);
+                else if (!_player.Running)
+                    throw new InvalidOperationException("mpv 已退出，请重新开启输出。");
                 return Results.Ok(new { devices = await _player.DevicesAsync(context.RequestAborted) });
             }
             finally { if (_session is null) _player.Stop(); _gate.Release(); }
         });
         _app.MapPost("/v1/sync", async (HttpContext context) =>
         {
+            var elapsed = Stopwatch.StartNew();
             var request = await context.Request.ReadFromJsonAsync<PlaybackRequest>() ?? throw new InvalidOperationException("播放请求为空。");
             var origin = context.Request.Headers.Origin.ToString();
             Validate(request, origin);
@@ -149,8 +164,9 @@ internal sealed class AudioHost : IDisposable
                 if (_session is not null && (_session != request.Session || _sessionOrigin != origin))
                     return Results.Json(new { message = "本机 mpv 已被另一个房间或标签页使用，请先在该页面关闭 mpv 输出。" }, statusCode: 409);
                 _session = request.Session; _sessionOrigin = origin; _lastSync = DateTime.UtcNow;
+                _selectedEndpoint = request.Device;
                 await _player.EnsureAsync(RequireMpv(), request.Device, request.Exclusive, context.RequestAborted);
-                var state = await _player.SyncAsync(request, context.RequestAborted);
+                var state = await _player.SyncAsync(request, elapsed, context.RequestAborted);
                 _lastSync = DateTime.UtcNow;
                 Message = state.Active ? "正在播放 · " + (request.Exclusive ? "WASAPI 独占" : "WASAPI 共享") : "已连接，等待下一首歌曲";
                 return Results.Ok(state);
@@ -180,7 +196,7 @@ internal sealed class AudioHost : IDisposable
         try
         {
             using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
-            while (await timer.WaitForNextTickAsync(_shutdown.Token))
+            while (await timer.WaitForNextTickAsync(_shutdown.Token).ConfigureAwait(false))
             {
                 if (!await _gate.WaitAsync(0, _shutdown.Token)) continue;
                 try
@@ -192,6 +208,31 @@ internal sealed class AudioHost : IDisposable
             }
         }
         catch (OperationCanceledException) { }
+    }
+
+    private sealed record EndpointRequest(string Device, int Direction = 0, string? Key = null, uint? Expected = null, string? Session = null);
+    private async Task<IResult> QueryEndpoint(HttpContext context, EndpointRequest request)
+    {
+        // Only a paired local room may read endpoint details or send a relative step.
+        if (context.Request.Headers.Origin.ToString() != LocalRoomOrigin) return Results.StatusCode(403);
+        if (request.Device is not { Length: > 0 and <= 180 } || EndpointVolume.Normalize(request.Device) == null ||
+            request.Direction is < -1 or > 1) return Results.BadRequest();
+        await _gate.WaitAsync(context.RequestAborted);
+        try
+        {
+            if (!IsPaired(context)) return Results.Unauthorized();
+            if (_session == null ? request.Device != "auto" : _sessionOrigin != LocalRoomOrigin || request.Device != _selectedEndpoint)
+                return Results.Conflict(new { message = "当前输出设备已变更，请刷新设备。" });
+            if (request.Direction == 0) return Results.Ok(new { endpoint = EndpointVolume.Read(request.Device) });
+            context.RequestAborted.ThrowIfCancellationRequested();
+            if (!Taskbar.AllowsVolume(request.Session)) return Results.Conflict(new { message = "请在当前播放页开启音量联动。" });
+            var now = Environment.TickCount64;
+            if (now - _lastHardwareStep < 180) return Results.StatusCode(429);
+            _lastHardwareStep = now;
+            var endpoint = EndpointVolume.Step(request.Device, request.Key, request.Expected, request.Direction);
+            return endpoint == null ? Results.Conflict(new { message = "设备或音量已变化，未执行调节。" }) : Results.Ok(new { endpoint });
+        }
+        finally { _gate.Release(); }
     }
 
     public async Task SelectMpvAsync(string path)
@@ -216,6 +257,7 @@ internal sealed class AudioHost : IDisposable
         {
             _player.Stop(); _session = null; _sessionOrigin = null;
             lock (_pairLock) { _tokens.Clear(); SaveTokens(); PairCode = NewCode(); _attempts = 0; _localTicket = null; }
+            Taskbar.Disconnect();
             Message = "已断开所有网页，请重新配对";
         }
         finally { _gate.Release(); }
@@ -242,15 +284,37 @@ internal sealed class AudioHost : IDisposable
             || !double.IsFinite(request.Volume) || request.Volume < 0 || request.Volume > 100
             || request.Device.Length > 512 || (request.Device != "auto" && !request.Device.StartsWith("wasapi/")))
             throw new InvalidOperationException("播放参数无效。");
-        if (string.IsNullOrEmpty(request.Url)) return;
-        if (request.Url.Length > 8192 || !Uri.TryCreate(request.Url, UriKind.Absolute, out var url)
+        if (!string.IsNullOrEmpty(request.Url)) ValidateSource(request.Url, request.PlaybackId, origin);
+        if (request.Next is { } next)
+        {
+            if (string.IsNullOrEmpty(next.PlaybackId) || next.PlaybackId.Length > 200 || string.IsNullOrEmpty(next.Url))
+                throw new InvalidOperationException("下一首的播放参数无效。");
+            ValidateSource(next.Url, next.PlaybackId, origin);
+        }
+    }
+
+    private static void ValidateSource(string source, string playbackId, string origin)
+    {
+        if (source.Length > 8192 || !Uri.TryCreate(source, UriKind.Absolute, out var url)
             || url.Scheme is not ("http" or "https") || !string.IsNullOrEmpty(url.UserInfo))
             throw new InvalidOperationException("仅支持 HTTP/HTTPS 音乐地址。");
         var host = url.DnsSafeHost;
-        var sameRoomProxy = url.GetLeftPart(UriPartial.Authority) == origin && url.AbsolutePath == "/musicproxy";
+        var sameRoom = url.GetLeftPart(UriPartial.Authority) == origin;
+        var path = url.AbsolutePath.Split('/');
+        var sameRoomProxy = sameRoom && (url.AbsolutePath == "/musicproxy"
+            || (path.Length == 3 && path[1] == "musicproxy" && Guid.TryParseExact(path[2], "N", out _)));
+        var roomTrack = sameRoom && url.Query.Length == 0 && url.Fragment.Length == 0 && path.Length == 6
+            && path[1] == "api" && path[2] == "local-tracks" && Guid.TryParseExact(path[3], "N", out _)
+            && path[4] == "audio" && Guid.TryParseExact(path[5], "N", out _) && path[5] == playbackId;
         var musicCdn = new[] { "music.126.net", "music.163.com", "qqmusic.qq.com", "bilivideo.com", "bilivideo.cn" }
             .Any(domain => host == domain || host.EndsWith("." + domain, StringComparison.OrdinalIgnoreCase));
-        if (!sameRoomProxy && !musicCdn) throw new InvalidOperationException("该音源暂不支持 mpv 输出，请使用浏览器播放。");
+        if (!sameRoomProxy && !roomTrack && !musicCdn) throw new InvalidOperationException("该音源暂不支持 mpv 输出，请使用浏览器播放。");
+    }
+
+    private bool IsPaired(HttpContext context)
+    {
+        lock (_pairLock) return _tokens.TryGetValue(context.Request.Headers.Origin.ToString(), out var token)
+            && SecureEquals(context.Request.Headers.Authorization.ToString(), "Bearer " + token);
     }
 
     private string RequireMpv() => MpvPath ?? throw new InvalidOperationException("尚未安装 mpv，请先点击网页的安装按钮。");
@@ -266,15 +330,32 @@ internal sealed class AudioHost : IDisposable
         var bytes = ProtectedData.Protect(JsonSerializer.SerializeToUtf8Bytes(_tokens), null, DataProtectionScope.CurrentUser);
         var path = Path.Combine(_directory, "pairs.dat"); File.WriteAllBytes(path + ".tmp", bytes); File.Move(path + ".tmp", path, true);
     }
-    public void Dispose()
+    private readonly object _shutdownLock = new();
+    private Task? _stopping;
+    public Task ShutdownAsync()
     {
-        _shutdown.Cancel();
-        // Close the listener first; all mpv operations finish under the same gate.
-        if (_app is not null) { try { _app.StopAsync(TimeSpan.FromSeconds(3)).GetAwaiter().GetResult(); } catch { } }
-        _gate.Wait();
-        try { _player.Dispose(); }
-        finally { _gate.Release(); }
+        lock (_shutdownLock) return _stopping ??= Task.Run(ShutdownCoreAsync);
     }
+
+    private async Task ShutdownCoreAsync()
+    {
+        Taskbar.Disconnect();
+        _shutdown.Cancel();
+        try
+        {
+            if (_app is not null) await _app.StopAsync(TimeSpan.FromSeconds(1));
+        }
+        catch (OperationCanceledException) { }
+        finally
+        {
+            await _gate.WaitAsync();
+            try { _player.Dispose(); }
+            finally { _gate.Release(); }
+            if (_app is not null) await _app.DisposeAsync();
+        }
+    }
+
+    public void Dispose() => ShutdownAsync().WaitAsync(TimeSpan.FromSeconds(5)).GetAwaiter().GetResult();
     private sealed record PairRequest(string Code);
     private sealed record LocalPairRequest(string Ticket);
     private sealed record StopRequest(string Session);

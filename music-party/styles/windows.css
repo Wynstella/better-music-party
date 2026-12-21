@@ -1,0 +1,1040 @@
+/* Desktop window editorial refinement. Loaded last; strictly scoped to the large
+   discovery/queue dock, catalog modal, and account/audio subwindows. */
+
+:is(.room-dock-popover[data-centered="true"], .catalog-modal, .party-subwindow) {
+  --win-ink: #172630;
+  --win-muted: #4b5d69;
+  --win-subtle: #667884;
+  --win-line: rgb(26 48 64 / 15%);
+  --win-line-soft: rgb(26 48 64 / 9%);
+  --win-hover: rgb(24 44 58 / 4.5%);
+  --win-tint: color-mix(in srgb, rgb(var(--theme-rgb)) 9%, transparent);
+  --win-tint-subtle: color-mix(in srgb, rgb(var(--theme-rgb)) 5%, transparent);
+  --win-tint-strong: color-mix(in srgb, rgb(var(--theme-rgb)) 15%, transparent);
+  --win-tint-border: color-mix(in srgb, rgb(var(--theme-rgb)) 24%, transparent);
+  --win-accent-ink: var(--accent-strong, var(--accent));
+  --win-tab-rail: rgb(26 48 64 / 5%);
+  --win-tab-pill: color-mix(in srgb, rgb(var(--theme-rgb)) 13%, rgb(255 255 255 / 42%));
+  --win-tab-pill-border: color-mix(in srgb, rgb(var(--theme-rgb)) 24%, transparent);
+  --win-input-bg: rgb(255 255 255 / 26%);
+  --win-input-border: rgb(26 48 64 / 14%);
+  --win-cover-ring: rgb(20 38 52 / 11%);
+  --win-cover-shadow: rgb(16 32 46 / 14%);
+  --win-danger-ink: #b92d4b;
+  --win-danger-bg: rgb(214 54 88 / 11%);
+  --win-alert-info-bg: rgb(42 128 190 / 10%);
+  --win-alert-error-bg: rgb(214 54 88 / 10%);
+  --win-thumb: rgb(28 48 64 / 20%);
+  --win-thumb-hover: rgb(28 48 64 / 36%);
+  --chakra-colors-gray-400: var(--win-subtle);
+  --chakra-colors-gray-500: var(--win-muted);
+  --chakra-colors-gray-600: var(--win-ink);
+  color: var(--win-ink);
+}
+
+html[data-theme="dark"] :is(.room-dock-popover[data-centered="true"], .catalog-modal, .party-subwindow) {
+  --win-ink: #eef4f9;
+  --win-muted: #b6c5d1;
+  --win-subtle: #8fa2b2;
+  --win-line: rgb(255 255 255 / 15%);
+  --win-line-soft: rgb(255 255 255 / 9%);
+  --win-hover: rgb(255 255 255 / 6%);
+  --win-tint: color-mix(in srgb, rgb(var(--theme-rgb)) 16%, transparent);
+  --win-tint-subtle: color-mix(in srgb, rgb(var(--theme-rgb)) 9%, transparent);
+  --win-tint-strong: color-mix(in srgb, rgb(var(--theme-rgb)) 24%, transparent);
+  --win-tint-border: color-mix(in srgb, rgb(var(--theme-rgb)) 36%, transparent);
+  --win-accent-ink: color-mix(in srgb, rgb(var(--theme-rgb)) 40%, #f3f7fb);
+  --win-tab-rail: rgb(255 255 255 / 6%);
+  --win-tab-pill: color-mix(in srgb, rgb(var(--theme-rgb)) 24%, rgb(255 255 255 / 7%));
+  --win-tab-pill-border: color-mix(in srgb, rgb(var(--theme-rgb)) 38%, transparent);
+  --win-input-bg: rgb(14 22 34 / 30%);
+  --win-input-border: rgb(255 255 255 / 15%);
+  --win-cover-ring: rgb(255 255 255 / 14%);
+  --win-cover-shadow: rgb(0 0 0 / 34%);
+  --win-danger-ink: #ff8ea4;
+  --win-danger-bg: rgb(255 96 128 / 16%);
+  --win-alert-info-bg: rgb(88 172 240 / 13%);
+  --win-alert-error-bg: rgb(255 96 128 / 13%);
+  --win-thumb: rgb(235 243 252 / 22%);
+  --win-thumb-hover: rgb(235 243 252 / 40%);
+  --chakra-colors-gray-400: var(--win-subtle);
+  --chakra-colors-gray-500: var(--win-muted);
+  --chakra-colors-gray-600: var(--win-ink);
+  color: var(--win-ink);
+}
+
+/* Preserve the transparent glass surface everywhere; remove opaque inset washes. */
+.chakra-modal__content.party-subwindow > :is(header, footer, .chakra-modal__body) {
+  background: transparent;
+}
+
+/* Unified compact titlebars and close button alignment across all three windows. */
+.room-dock-popover[data-centered="true"] .room-popover-heading {
+  padding: 13px 56px 12px 22px;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.015em;
+  color: var(--win-ink);
+  border-bottom: 1px solid var(--win-line-soft);
+}
+
+.catalog-modal .chakra-modal__header {
+  padding: 10px 56px 10px 22px;
+  font-family: var(--font-ui);
+  color: var(--win-ink);
+  border-bottom: 1px solid var(--win-line-soft);
+}
+
+.catalog-modal .chakra-modal__header .eyebrow {
+  font-size: 9.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.18em;
+  color: var(--win-accent-ink);
+  opacity: 0.78;
+}
+
+.catalog-modal .chakra-modal__header .eyebrow + p {
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--win-ink);
+}
+
+.catalog-modal .chakra-modal__header button[aria-label="返回上一页"] {
+  padding-inline: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--win-muted);
+  border-radius: 999px;
+}
+
+.catalog-modal .chakra-modal__header button[aria-label="返回上一页"]:hover {
+  color: var(--win-ink);
+  background: var(--win-hover);
+}
+
+.chakra-modal__content.party-subwindow .chakra-modal__header {
+  padding: 13px 56px 12px 22px;
+  font-family: var(--font-ui);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0.015em;
+  color: var(--win-ink);
+  border-bottom: 1px solid var(--win-line-soft);
+}
+
+.room-dock-popover[data-centered="true"] .room-popover-close,
+.chakra-modal__content.party-subwindow .chakra-modal__close-btn {
+  top: 8px;
+  right: 12px;
+  inset-inline-end: 12px;
+  border-radius: 999px;
+  color: var(--win-muted);
+}
+
+.catalog-modal .chakra-modal__close-btn {
+  top: 10px;
+  right: 12px;
+  inset-inline-end: 12px;
+  border-radius: 999px;
+  color: var(--win-muted);
+}
+
+:is(.room-dock-popover[data-centered="true"], .catalog-modal, .party-subwindow) :is(.room-popover-close, .chakra-modal__close-btn):hover {
+  color: var(--win-ink);
+  background: var(--win-hover);
+}
+
+:is(.room-dock-popover[data-centered="true"], .catalog-modal, .party-subwindow) :is(.room-popover-close, .chakra-modal__close-btn):focus-visible {
+  outline: 2px solid var(--win-accent-ink);
+  outline-offset: 1px;
+}
+
+/* Discovery & Queue dock interior spacing */
+.room-dock-popover[data-centered="true"] .room-popover-body {
+  padding: 14px 20px 18px;
+}
+
+/* Restrained theme-tinted tabs (segmented pills in dock, underline in catalog) */
+.room-dock-popover[data-centered="true"] .moving-tabs.segmented-tabs {
+  padding: 3px;
+  background: var(--win-tab-rail);
+  border: 1px solid var(--win-line-soft);
+  border-radius: 11px;
+}
+
+.room-dock-popover[data-centered="true"] .moving-tabs.segmented-tabs .chakra-tabs__tab {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--win-muted);
+  border-radius: 8px;
+}
+
+.room-dock-popover[data-centered="true"] .moving-tabs.segmented-tabs .chakra-tabs__tab[aria-selected="true"] {
+  color: var(--win-accent-ink);
+  font-weight: 600;
+}
+
+.room-dock-popover[data-centered="true"] .moving-tabs.segmented-tabs .tab-mark {
+  background: var(--win-tab-pill);
+  border: 1px solid var(--win-tab-pill-border);
+  border-radius: 8px;
+  box-shadow: none;
+}
+
+.catalog-modal .moving-tabs.underline-tabs {
+  background: transparent;
+  border: 0;
+  gap: 6px;
+}
+
+.catalog-modal .moving-tabs.underline-tabs .chakra-tabs__tab {
+  padding-inline: 10px;
+  padding-bottom: 10px;
+  font-size: 13.5px;
+  font-weight: 500;
+  letter-spacing: 0.015em;
+  color: var(--win-muted);
+}
+
+.catalog-modal .moving-tabs.underline-tabs .chakra-tabs__tab:hover {
+  color: var(--win-ink);
+}
+
+.catalog-modal .moving-tabs.underline-tabs .chakra-tabs__tab[aria-selected="true"] {
+  color: var(--win-ink);
+  font-weight: 600;
+}
+
+.catalog-modal .moving-tabs.underline-tabs .tab-mark {
+  inset: auto 10px 0;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--win-accent-ink);
+  opacity: 0.9;
+  box-shadow: none;
+}
+
+/* Inputs, selects, alerts — translucent glass fit with no opaque white fill */
+:is(.room-dock-popover[data-centered="true"], .catalog-modal, .party-subwindow) :is(input, select, .chakra-select) {
+  background-color: var(--win-input-bg);
+  border-color: var(--win-input-border);
+  color: var(--win-ink);
+}
+
+:is(.room-dock-popover[data-centered="true"], .catalog-modal, .party-subwindow) input::placeholder {
+  color: var(--win-subtle);
+  opacity: 1;
+}
+
+:is(.room-dock-popover[data-centered="true"], .catalog-modal, .party-subwindow) :is(input, select, .chakra-select):focus-visible {
+  border-color: var(--win-accent-ink);
+  box-shadow: 0 0 0 1px var(--win-accent-ink);
+}
+
+:is(.room-dock-popover[data-centered="true"], .catalog-modal, .party-subwindow) .chakra-alert {
+  background: var(--win-alert-info-bg);
+  border: 1px solid var(--win-line-soft);
+  color: var(--win-ink);
+}
+
+:is(.room-dock-popover[data-centered="true"], .catalog-modal, .party-subwindow) .chakra-alert[data-status="error"] {
+  background: var(--win-alert-error-bg);
+}
+
+/* Local track drop bar inside discovery dock */
+.room-dock-popover[data-centered="true"] .room-local-track-drop {
+  padding: 9px 13px;
+  background: transparent;
+  border: 1px dashed var(--win-line);
+  border-radius: 12px;
+}
+
+.room-dock-popover[data-centered="true"] .room-local-track-drop p:first-child {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--win-ink);
+}
+
+.room-dock-popover[data-centered="true"] .room-local-track-hint {
+  font-size: 11.5px;
+  color: var(--win-subtle);
+}
+
+.room-dock-popover[data-centered="true"] [data-local-track-drop][data-dragging] .room-local-track-drop {
+  background: var(--win-tint);
+  border-color: var(--win-tint-border);
+}
+
+/* Accordions (Daily recommendations, history recommendations, user playlists) */
+.room-dock-popover[data-centered="true"] .chakra-accordion__item {
+  border-color: var(--win-line-soft);
+}
+
+.room-dock-popover[data-centered="true"] .daily-playlist {
+  background: var(--win-tint-subtle);
+  border: 1px solid var(--win-line-soft);
+  border-radius: 14px;
+}
+
+.room-dock-popover[data-centered="true"] .chakra-accordion__button {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--win-ink);
+}
+
+.room-dock-popover[data-centered="true"] .chakra-accordion__button:hover {
+  background: var(--win-hover);
+}
+
+.room-dock-popover[data-centered="true"] .daily-playlist .chakra-accordion__button p:first-of-type {
+  color: var(--win-accent-ink);
+}
+
+.room-dock-popover[data-centered="true"] .chakra-accordion__icon {
+  color: var(--win-subtle);
+}
+
+.room-dock-popover[data-centered="true"] .chakra-divider {
+  border-color: var(--win-line-soft);
+}
+
+/* Download selection bar */
+:is(.room-dock-popover[data-centered="true"], .catalog-modal) .download-selection-bar {
+  background: var(--win-tint-subtle);
+  border-color: var(--win-line-soft);
+  border-radius: 11px;
+}
+
+:is(.room-dock-popover[data-centered="true"], .catalog-modal) .download-selection-count {
+  color: var(--win-accent-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Now-playing banner inside Queue dock */
+.room-dock-popover[data-centered="true"] .room-queue-current {
+  background: var(--win-tint);
+  border: 1px solid var(--win-tint-border);
+  border-radius: 13px;
+}
+
+.room-dock-popover[data-centered="true"] .room-queue-current .equalizer {
+  color: var(--win-accent-ink);
+}
+
+.room-dock-popover[data-centered="true"] .room-queue-current p:first-of-type {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--win-accent-ink);
+}
+
+/* Album covers & artwork framing */
+:is(.room-dock-popover[data-centered="true"], .catalog-modal) :is(.song-row, .chakra-list__item) img,
+:is(.room-dock-popover[data-centered="true"], .catalog-modal) .cover-placeholder {
+  box-shadow: 0 0 0 1px var(--win-cover-ring), 0 4px 12px var(--win-cover-shadow);
+}
+
+.catalog-modal .catalog-hero-art {
+  box-shadow: 0 0 0 1px var(--win-cover-ring), 0 14px 32px var(--win-cover-shadow);
+}
+
+.catalog-modal .catalog-album > div:first-child {
+  box-shadow: 0 0 0 1px var(--win-cover-ring), 0 8px 20px var(--win-cover-shadow);
+}
+
+/* Track rows across Search, Playlists, Daily, Queue, History, Artist & Album */
+:is(.room-dock-popover[data-centered="true"], .catalog-modal) .song-row {
+  padding-inline: 10px;
+  border-bottom: 1px solid var(--win-line-soft);
+  border-radius: 11px;
+}
+
+:is(.room-dock-popover[data-centered="true"], .catalog-modal) .song-row:last-child {
+  border-bottom: 0;
+}
+
+:is(.room-dock-popover[data-centered="true"], .catalog-modal) .song-row:hover,
+:is(.room-dock-popover[data-centered="true"], .catalog-modal) .song-row:focus-within {
+  background: var(--win-hover);
+}
+
+.room-dock-popover[data-centered="true"] .chakra-accordion__panel .chakra-list__item {
+  padding: 6px 8px;
+  border-radius: 11px;
+  border-bottom: 1px solid var(--win-line-soft);
+}
+
+.room-dock-popover[data-centered="true"] .chakra-accordion__panel .chakra-list__item:last-child {
+  border-bottom: 0;
+}
+
+.room-dock-popover[data-centered="true"] .chakra-accordion__panel .chakra-list__item:hover,
+.room-dock-popover[data-centered="true"] .chakra-accordion__panel .chakra-list__item:focus-within {
+  background: var(--win-hover);
+}
+
+/* Track typographic hierarchy & muted credits */
+:is(.room-dock-popover[data-centered="true"], .catalog-modal) :is(.song-row, .chakra-list__item) > div > p:first-child {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.38;
+  letter-spacing: -0.005em;
+  color: var(--win-ink);
+}
+
+:is(.room-dock-popover[data-centered="true"], .catalog-modal) .song-metadata {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--win-muted);
+}
+
+:is(.room-dock-popover[data-centered="true"], .catalog-modal) .song-metadata + p,
+:is(.room-dock-popover[data-centered="true"], .catalog-modal) .song-row > p:first-child,
+:is(.room-dock-popover[data-centered="true"], .catalog-modal) .song-row > p {
+  font-size: 11.5px;
+  color: var(--win-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+:is(.room-dock-popover[data-centered="true"], .catalog-modal) .music-text-link {
+  color: inherit;
+}
+
+:is(.room-dock-popover[data-centered="true"], .catalog-modal) .music-text-link:hover {
+  color: var(--win-accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Restrained order button styling */
+html[data-theme] :is(.room-dock-popover[data-centered="true"][data-dock-persistent="true"], .catalog-modal) .chakra-button[aria-label^="点歌 "]:enabled {
+  background-color: var(--win-tint);
+  border: 1px solid var(--win-tint-border);
+  color: var(--win-accent-ink);
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  html[data-theme] :is(.room-dock-popover[data-centered="true"][data-dock-persistent="true"], .catalog-modal) .chakra-button[aria-label^="点歌 "]:enabled:hover {
+    background-color: var(--win-tint-strong);
+    border-color: var(--win-tint-border);
+  }
+}
+
+/* Hover actions: quiet when resting, crisp on row hover or keyboard focus */
+@media (hover: hover) and (pointer: fine) {
+  :is(.room-dock-popover[data-centered="true"], .catalog-modal) :is(.song-row, .chakra-list__item) :is(button[aria-label^="下载 "], button[aria-label^="置顶 "], button[aria-label^="删除 "], .favorite-button[aria-pressed="false"]:not([aria-busy="true"]):not([data-loading])) {
+    opacity: 0.38;
+  }
+
+  :is(.room-dock-popover[data-centered="true"], .catalog-modal) :is(.song-row, .chakra-list__item):is(:hover, :focus-within) :is(button[aria-label^="下载 "], button[aria-label^="置顶 "], button[aria-label^="删除 "], .favorite-button[aria-pressed="false"]) {
+    opacity: 1;
+  }
+
+  :is(.room-dock-popover[data-centered="true"], .catalog-modal) :is(.song-row, .chakra-list__item) .chakra-button[aria-label^="点歌 "]:enabled {
+    opacity: 0.86;
+  }
+
+  :is(.room-dock-popover[data-centered="true"], .catalog-modal) :is(.song-row, .chakra-list__item):is(:hover, :focus-within) .chakra-button[aria-label^="点歌 "]:enabled {
+    opacity: 1;
+  }
+}
+
+.room-dock-popover[data-centered="true"] .queue-item button[aria-label^="删除 "]:hover {
+  color: var(--win-danger-ink);
+  background: var(--win-danger-bg);
+}
+
+.room-dock-popover[data-centered="true"] .queue-item button[aria-label^="置顶 "]:hover {
+  color: var(--win-accent-ink);
+  background: var(--win-tint);
+}
+
+/* Catalog Artist & Album editorial layout — open hero without a boxy sheet */
+.catalog-modal .catalog-hero {
+  padding: 6px 2px 22px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--win-line-soft);
+  border-radius: 0;
+}
+
+.catalog-modal .catalog-hero .eyebrow {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  color: var(--win-accent-ink);
+  opacity: 0.84;
+}
+
+.catalog-modal .catalog-hero h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  line-height: 1.16;
+  letter-spacing: -0.015em;
+  color: var(--win-ink);
+}
+
+.catalog-modal .catalog-hero .music-text-link {
+  color: var(--win-accent-ink);
+  font-weight: 500;
+}
+
+.catalog-modal .catalog-hero [role="status"] {
+  color: var(--win-accent-ink);
+}
+
+.catalog-modal .catalog-hero p {
+  color: var(--win-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.catalog-modal .catalog-page > div > p {
+  color: var(--win-muted);
+  font-size: 13.5px;
+  line-height: 1.78;
+}
+
+.catalog-modal .catalog-page button.chakra-button[data-variant="link"],
+.catalog-modal .catalog-page .chakra-button.chakra-button[style*="link"] {
+  color: var(--win-accent-ink);
+}
+
+.catalog-modal .catalog-album {
+  padding: 10px;
+  border-radius: 15px;
+}
+
+.catalog-modal .catalog-album:hover {
+  background: var(--win-hover);
+}
+
+.catalog-modal .catalog-album p:first-of-type {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.38;
+  color: var(--win-ink);
+}
+
+.catalog-modal .catalog-album p:not(:first-of-type) {
+  font-size: 11.5px;
+  color: var(--win-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.catalog-modal .page-footnote {
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  color: var(--win-subtle);
+}
+
+:is(.room-dock-popover[data-centered="true"], .catalog-modal) .empty-state {
+  color: var(--win-muted);
+}
+
+/* Account login & audio output subwindows */
+.chakra-modal__content.party-subwindow .chakra-modal__body {
+  padding: 18px 22px 22px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--win-ink);
+}
+
+.chakra-modal__content.party-subwindow .chakra-modal__footer {
+  padding: 12px 22px 16px;
+  border-top: 1px solid var(--win-line-soft);
+}
+
+.chakra-modal__content.party-subwindow .chakra-form__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--win-ink);
+}
+
+.chakra-modal__content.party-subwindow .chakra-text:not(.chakra-alert__desc) {
+  overflow-wrap: anywhere;
+}
+
+.chakra-modal__content.party-subwindow .chakra-modal__body a {
+  color: var(--win-accent-ink);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Keep QR code scannable on dark glass with a minimal quiet-zone frame only around the code. */
+.chakra-modal__content.party-subwindow img[alt="网易云登录二维码"] {
+  padding: 8px;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--win-cover-ring), 0 12px 26px var(--win-cover-shadow);
+}
+
+/* Remove Chakra gray.50 white inset box from mpv pairing block */
+.chakra-modal__content.party-subwindow .chakra-modal__body div:has(> input[aria-label="音频助手配对码"]) {
+  padding: 14px 2px;
+  background: transparent;
+  border: 0;
+  border-block: 1px solid var(--win-line-soft);
+  border-radius: 0;
+}
+
+.chakra-modal__content.party-subwindow input[aria-label="音频助手配对码"] {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.16em;
+  font-weight: 600;
+}
+
+/* Remove opaque inset sheet from mpv telemetry collapse */
+.chakra-modal__content.party-subwindow .chakra-collapse .chakra-stack {
+  padding: 10px 2px 2px;
+  background: transparent;
+  border-top: 1px solid var(--win-line-soft);
+  border-radius: 0;
+}
+
+.chakra-modal__content.party-subwindow .chakra-collapse .chakra-stack > div {
+  padding-block: 4px;
+  border-bottom: 1px solid var(--win-line-soft);
+}
+
+.chakra-modal__content.party-subwindow .chakra-collapse .chakra-stack > div:last-child {
+  border-bottom: 0;
+}
+
+.chakra-modal__content.party-subwindow .chakra-collapse .chakra-stack > div > p:first-child {
+  color: var(--win-subtle);
+}
+
+.chakra-modal__content.party-subwindow .chakra-collapse .chakra-stack > div > p:last-child {
+  color: var(--win-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Status message color legibility in both themes (replaces dark teal.700 on dark glass) */
+html[data-theme="dark"] .chakra-modal__content.party-subwindow .chakra-modal__body > .chakra-stack > p {
+  color: var(--win-muted);
+}
+
+.chakra-modal__content.party-subwindow .chakra-list__item > div {
+  padding: 10px 6px;
+  border-radius: 10px;
+  border-bottom: 1px solid var(--win-line-soft);
+}
+
+.chakra-modal__content.party-subwindow .chakra-list__item:last-child > div {
+  border-bottom: 0;
+}
+
+.chakra-modal__content.party-subwindow .chakra-list__item > div:hover {
+  background: var(--win-hover);
+}
+
+/* Fine scrollbars strictly within these windows */
+:is(.room-dock-popover[data-centered="true"], .catalog-modal, .party-subwindow) :is(.soft-scroll, .room-popover-body, .room-list-scroll, .room-search-results, .catalog-page, .chakra-modal__body) {
+  scrollbar-width: thin;
+  scrollbar-color: var(--win-thumb) transparent;
+}
+
+@supports selector(::-webkit-scrollbar) {
+  :is(.room-dock-popover[data-centered="true"], .catalog-modal, .party-subwindow) :is(.soft-scroll, .room-popover-body, .room-list-scroll, .room-search-results, .catalog-page, .chakra-modal__body) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+
+  :is(.room-dock-popover[data-centered="true"], .catalog-modal, .party-subwindow) :is(.soft-scroll, .room-popover-body, .room-list-scroll, .room-search-results, .catalog-page, .chakra-modal__body)::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+    background: transparent;
+  }
+
+  :is(.room-dock-popover[data-centered="true"], .catalog-modal, .party-subwindow) :is(.soft-scroll, .room-popover-body, .room-list-scroll, .room-search-results, .catalog-page, .chakra-modal__body)::-webkit-scrollbar-track {
+    background: transparent;
+    margin-block: 10px;
+  }
+
+  :is(.room-dock-popover[data-centered="true"], .catalog-modal, .party-subwindow) :is(.soft-scroll, .room-popover-body, .room-list-scroll, .room-search-results, .catalog-page, .chakra-modal__body)::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  :is(.room-dock-popover[data-centered="true"], .catalog-modal, .party-subwindow) :is(.soft-scroll, .room-popover-body, .room-list-scroll, .room-search-results, .catalog-page, .chakra-modal__body)::-webkit-scrollbar-thumb {
+    background: var(--win-thumb);
+    border-radius: 999px;
+  }
+
+  :is(.room-dock-popover[data-centered="true"], .catalog-modal, .party-subwindow) :is(.soft-scroll, .room-popover-body, .room-list-scroll, .room-search-results, .catalog-page, .chakra-modal__body)::-webkit-scrollbar-thumb:hover {
+    background: var(--win-thumb-hover);
+  }
+}
+
+@media (max-width: 480px) {
+  .room-dock-popover[data-centered="true"] .room-popover-body {
+    padding: 12px 12px 14px;
+  }
+
+  .catalog-modal .chakra-modal__header {
+    padding-inline: 16px 52px;
+  }
+
+  .chakra-modal__content.party-subwindow .chakra-modal__body {
+    padding: 16px;
+  }
+}
+.mp-song { display:block; max-width:100%; text-align:inherit; overflow:hidden; text-overflow:ellipsis; white-space:inherit; font:inherit; color:inherit; }
+.mp-song:hover,.mp-chat-links button:hover { text-decoration:underline; text-underline-offset:.18em; }
+.mp-chat-links {display:flex; gap:9px;font-size:10px;opacity:.72}
+.mp-chat-links:not(:has(button:nth-child(3))) {display:none}
+.open-room-chat-entry:is(:hover,:focus-within) .mp-chat-links {display:flex}
+.mp-card {border-left:2px solid currentColor;padding:5px 7px;text-align:left;overflow-wrap:anywhere;background:#ffffff20;border-radius:5px;}
+.party-settings summary {cursor:pointer;font-weight:600;padding:6px 0}
+
+@media(min-width:760px){
+ .room-dock-popover[data-centered=true] [data-local-track-drop] {position:relative}
+ .room-dock-popover [data-local-track-drop]:not([data-dragging]) .room-local-track-drop:not([data-busy]) {
+  position:absolute;top:3px;right:0;z-index:2;padding:0;margin:0;border:0;background:none;
+ }
+ .room-dock-popover [data-local-track-drop]:not([data-dragging]) .room-local-track-drop:not([data-busy]) > div {display:none}
+}
+.room-dock-popover[data-centered=true] .room-popover-heading {font-size:20px;font-weight:700;letter-spacing:.02em;padding-block:18px}
+.room-dock-popover[data-centered=true] .room-popover-close {top:15px}
+.room-dock-popover .mp-library {border:0;border-radius:14px}
+.room-dock-popover .mp-library :is(input,select) {background:var(--win-input-bg);border-color:var(--win-line)}
+.room-dock-popover .mp-library th {background:var(--win-tab-rail)}
+.room-dock-popover .mp-library :is(th,td) {padding-block:9px}
+.room-dock-popover .mp-library thead {backdrop-filter:blur(20px)}
+
+/* Record sleeves and desktop lists. Do not target the player or preferences. */
+html[data-theme] :is(.catalog-modal.record-window,.room-dock-popover[data-centered=true]) {
+  --paper: 250 252 255;
+  --wash: .28;
+  background: linear-gradient(120deg,rgb(var(--paper)/.52),rgb(var(--paper)/.68)) !important;
+  backdrop-filter:blur(26px) saturate(145%) !important;
+  border:1px solid rgb(var(--paper)/.38);
+  border-radius:24px;
+  box-shadow:0 20px 70px #0a1a332e,0 2px 10px #0a142312;
+}
+html[data-theme=dark] :is(.catalog-modal.record-window,.room-dock-popover[data-centered=true]) {
+  --paper: 18 24 36;
+  --wash:.21;
+  background:linear-gradient(120deg,rgb(var(--paper)/.69),rgb(var(--paper)/.80)) !important;
+}
+html[data-theme] .catalog-modal.record-window {
+  max-width:min(1160px,94vw)!important;
+  width:94vw;
+  isolation:isolate;
+}
+.record-window .chakra-modal__header {min-height:54px;display:flex;align-items:center;gap:12px;border:0}
+.record-window .chakra-modal__close-btn {top:10px;right:14px}
+:is(.record-window,.room-dock-popover[data-centered=true]) .sleeve-tone {
+  pointer-events:none;position:absolute;inset:0;z-index:-1;
+  background-size:cover;background-position:center;
+  filter:blur(56px) saturate(210%) brightness(1.14);opacity:var(--wash);
+  mask-image:linear-gradient(112deg,black 16%,#0009 50%,#0002 92%);
+}
+.record-window .catalog-hero {border:0;padding:0;gap:20px}
+.record-window .catalog-hero h2,.record-window .song-sleeve h2 {
+  font:700 clamp(24px,2.1vw,34px)/1.24 var(--font-ui);letter-spacing:-.025em;margin:0 0 8px;
+}
+.record-window .catalog-hero .chakra-button,.record-window .song-sleeve .chakra-button {border-radius:999px}
+.record-window .catalog-page[data-kind=album] .catalog-hero .album-actions>button:first-child,
+.record-window .song-sleeve .chakra-button[aria-label^="点歌 "] {
+  background:var(--win-ink)!important;color:rgb(var(--paper))!important;padding-inline:16px;
+}
+.sleeve {position:relative;isolation:isolate;flex:none}
+.record-window .sleeve>div:first-child {
+  position:relative;z-index:1;box-shadow:0 14px 32px -9px #0f20394a,0 1px 4px #1123381a;
+}
+@media(min-width:900px) {
+  .record-window .catalog-page:not([hidden]),.record-window .song-spread {
+    display:grid;grid-template-columns:minmax(0,38fr) minmax(0,62fr);
+    column-gap:clamp(24px,3vw,54px);align-items:start;align-content:start;
+    padding:12px 32px 32px;
+  }
+  .record-window .song-spread {padding:0;gap:0 4%}
+  .record-window .song-spread>.liner {margin:0;min-width:0}
+  .record-window .catalog-page>:not(.catalog-hero,.sleeve-tone) {grid-column:2;min-width:0}
+  .record-window .catalog-page>.catalog-hero,.record-window .song-sleeve {
+    grid-column:1;grid-row:1 / span 12;position:sticky;top:12px;align-self:start;
+    flex-direction:column;align-items:stretch;gap:24px;padding:0 4px 12px;
+  }
+  .record-window .song-sleeve {top:0}
+  .record-window .sleeve {width:min(74%,41vh);aspect-ratio:1;margin:4px 0 0}
+  .record-window .sleeve>div:first-child {width:100%;height:100%;border-radius:15px}
+  .record-window [data-kind=artist] .sleeve {width:100%;aspect-ratio:1/1.04;max-height:47vh}
+  .record-window [data-kind=artist] .sleeve img {object-position:center 32%}
+  .record-window :is([data-kind=album],.song-sleeve) .sleeve::before {
+    content:'';position:absolute;inset:2%;border-radius:50%;left:36%;right:-32%;
+    background:radial-gradient(circle,#ece7db 1.6%,#1d212a 1.8% 3%,rgb(var(--theme-rgb)) 3.2% 30%,#14161a 30.2% 33%,transparent 33.2%),
+      repeating-radial-gradient(circle,#0004 0 1px,#fff1 1.25px 2px,transparent 2px 3px),
+      conic-gradient(from 25deg,#101114,#737982 12%,#121519 21%,#060708 28%,#686d77 41%,#111215 50%,#898e94 62%,#0b0c0f 77%,#25282e 92%,#101114);
+    box-shadow:inset 0 0 0 3px #101014,0 14px 32px #11182b44,0 0 0 1px #fff6;
+  }
+  .record-window .catalog-page>.chakra-tabs,.record-window .catalog-page>div:has(>.track-section){margin-top:0}
+  .record-window .track-section>div:first-child>p {font-size:16px;font-weight:650;color:var(--win-ink)}
+  .record-window .track-section>div:first-child {margin-bottom:8px}
+}
+@media(prefers-reduced-motion:no-preference) and (min-width:900px) {
+  .record-window .song-sleeve .sleeve::before {animation:mp-spin 18s linear infinite}
+  .record-window [data-kind=album] .sleeve::before {animation:mp-slide .6s cubic-bezier(.2,.7,.2,1) both}
+  @keyframes mp-slide {from{transform:translateX(-27%) rotate(-24deg)}}
+  @keyframes mp-spin {to{transform:rotate(360deg)}}
+}
+.track-no {min-width:24px;font-size:13px;color:var(--win-muted);font-variant-numeric:tabular-nums}
+html[data-theme] :is(.room-dock-popover[data-centered=true],.catalog-modal.record-window) :is(.song-row,.chakra-accordion__panel .chakra-list__item) {
+  padding:7px 10px;border-radius:8px;border-bottom:1px solid var(--win-line-soft);
+  gap:12px;transition:background .16s;
+}
+html[data-theme] :is(.room-dock-popover[data-centered=true],.catalog-modal.record-window) :is(.song-row,.chakra-accordion__panel .chakra-list__item):is(:hover,:focus-within) {
+  background:var(--win-tint);
+}
+:is(.room-dock-popover[data-centered=true],.record-window) .song-row :is(.song-art-trigger,img,.cover-placeholder) {
+  width:36px;height:36px;min-width:36px;border-radius:7px;flex-shrink:0;
+}
+:is(.room-dock-popover[data-centered=true],.record-window) .song-row .song-metadata {
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px;
+}
+:is(.room-dock-popover[data-centered=true],.record-window) .song-row>p {white-space:nowrap;min-width:36px;text-align:right;font-variant-numeric:tabular-nums}
+.room-dock-popover[data-centered=true] .mp-library :is(th,td) {padding:6px 10px;border-color:var(--win-line-soft)}
+.room-dock-popover[data-centered=true] .mp-library thead {background:rgb(var(--paper)/.75)}
+.room-dock-popover[data-centered=true] .mp-library tbody tr:hover {background:var(--win-tint)}
+.room-dock-popover[data-centered=true] .room-popover-heading {font-size:21px;letter-spacing:-.02em}
+.room-dock-popover[data-centered=true] .room-queue-current {background:var(--win-tint);border:0}
+html[data-theme] .record-window .chakra-modal__header button:not(.chakra-modal__close-btn),
+html[data-theme] .record-window .catalog-hero button.chakra-button:not(:first-child) {
+  color:var(--win-ink)!important;
+  background:var(--win-hover)!important;border:1px solid var(--win-line);border-radius:999px;
+}
+html[data-theme] .record-window :is(.chakra-modal__header,.catalog-hero) button.chakra-button:hover:not(:disabled) {
+  box-shadow:0 0 0 2px var(--win-tint-border);
+}
+html[data-theme] :is(.record-window,.room-dock-popover[data-centered=true]) .song-row button.mp-song {
+  display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left;
+}
+html[data-theme] :is(.record-window,.room-dock-popover[data-centered=true]) .song-row .chakra-checkbox__control:not([data-checked]) {
+  border-color:var(--win-thumb-hover);border-width:1px;
+}
+.record-window .chakra-modal__header>div:first-child {min-width:0}
+.record-window .catalog-page>.catalog-hero>div:last-child {min-width:0}
+.record-window .catalog-page[data-kind=artist] .catalog-hero>.sleeve>div {border-radius:18px}
+@media(max-height:600px) {
+  .record-window .catalog-page>.catalog-hero,.record-window .song-sleeve {position:static}
+}
+
+/* Reading surfaces share a single paper layer. */
+.room-dock-popover[data-centered=true] {isolation:isolate;overflow:hidden}
+:is(.record-window,.room-dock-popover[data-centered=true]) .sleeve-tone {
+  background-color:rgb(var(--theme-rgb)/.36);background-blend-mode:soft-light;
+  mask-image:linear-gradient(118deg,black 4%,#000b 38%,#0003 91%);
+}
+html[data-theme] .room-dock-popover[data-centered=true] .room-popover-heading {
+  padding:18px 26px 8px;border:0;line-height:1.25
+}
+.room-dock-popover[data-centered=true] .room-popover-body {padding:4px 24px 18px}
+.room-dock-popover[data-centered=true] .chakra-tabs__tablist {background:transparent;border:0;box-shadow:none}
+.room-dock-popover[data-centered=true] .room-playback-lists .chakra-tabs__tablist {max-width:290px}
+.room-dock-popover[data-centered=true] .room-queue-current {margin-bottom:12px;padding:10px 14px}
+.room-dock-popover[data-centered=true] .room-music-selector form :is(input,button){height:42px}
+.room-dock-popover[data-centered=true] .room-music-selector form .chakra-input__left-element {height:42px}
+html[data-theme] :is(.record-window,.room-dock-popover[data-centered=true]) :is(.song-row,.chakra-accordion__panel .chakra-list__item) {
+  border:0;min-height:58px;border-radius:12px;gap:14px;padding:7px 10px;
+}
+html[data-theme] :is(.record-window,.room-dock-popover[data-centered=true]) :is(.song-row,.chakra-list__item) .mp-song {
+  font:600 16px/1.38 var(--font-ui);color:var(--win-ink)
+}
+:is(.record-window,.room-dock-popover[data-centered=true]) .song-row :is(.song-art-trigger,img,.cover-placeholder){
+  width:46px;height:46px;min-width:46px;border-radius:9px
+}
+:is(.record-window,.room-dock-popover[data-centered=true]) .song-row .song-metadata {font-size:13px;line-height:1.5}
+:is(.record-window,.room-dock-popover[data-centered=true]) .song-row>p {font-size:13px}
+:is(.record-window,.room-dock-popover[data-centered=true]) .song-row .ordered-by {
+  color:var(--win-muted);width:18%;max-width:132px;text-align:right;min-width:0
+}
+.queue-eta {width:70px;color:var(--win-muted)}
+.queue-tools {width:68px;justify-content:flex-end}
+.pick-many {font-size:13px;font-weight:600;color:var(--win-accent-ink);padding:4px 9px;border-radius:9px;display:block;margin:0 0 2px auto}
+.pick-many:hover,.pick-many[aria-pressed=true] {background:var(--win-tint)}
+.room-music-selector {position:relative}
+.room-music-selector:has(.pick-many) form+div {padding-right:68px}
+.room-music-selector .pick-many {position:absolute;top:52px;right:4px;z-index:1}
+.record-window .track-section:has(.pick-many)>div:first-child {padding-right:60px}
+.record-window .track-section:has(.pick-many)>div:first-child:has(input) {flex-wrap:nowrap}
+.record-window .track-section {position:relative}
+.record-window .track-section .pick-many {position:absolute;right:0;top:0}
+.record-window .track-section>div:first-child {min-height:32px}
+.record-window .catalog-page[data-kind=album] .catalog-song {min-height:52px}
+.record-window .catalog-page[data-kind=album] .track-no {font-size:15px}
+.record-window .catalog-hero-art {box-shadow:0 20px 42px -12px #111a3555,0 2px 9px #131a301a!important}
+.record-window .catalog-page[data-kind=album] .catalog-hero .album-actions {margin-top:18px}
+.record-window .catalog-page[data-kind=album] .catalog-hero .album-actions>button:only-child {background:var(--win-hover)!important;color:var(--win-ink)!important}
+.quick-order {order:6}
+html[data-theme] :is(.record-window,.room-dock-popover[data-centered=true]) .quick-order {width:72px;justify-content:center;padding-inline:6px}
+@media(hover:hover) and (pointer:fine) {
+  html[data-theme] :is(.room-dock-popover[data-centered=true],.record-window) :is(.song-row,.chakra-list__item):not(:hover,:focus-within) :is(.save-track,.queue-tools) {opacity:0!important;pointer-events:none}
+  html[data-theme] :is(.room-dock-popover[data-centered=true],.record-window) :is(.song-row,.chakra-list__item):not(:hover,:focus-within) .quick-order[data-again=false]:enabled {
+    background:transparent!important;border-color:transparent!important;box-shadow:none!important;color:var(--win-ink)!important
+  }
+  .library-track:not(:hover,:focus-within) .file-more {opacity:0}
+}
+.room-dock-popover .mp-library.browse-library {border:0;background:transparent;border-radius:0}
+.library-actions {padding:0 4px 12px}
+.library-actions button[aria-expanded=true],.library-track:hover,.library-track:focus-within {background:var(--win-tint)}
+.library-tools {padding:4px 4px 12px}
+.library-tools .chakra-select__wrapper {flex:1;min-width:112px}
+.library-scroll {flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;overflow-anchor:none}
+.library-track {
+  position:absolute;inset-inline:0;display:grid;grid-template-columns:46px minmax(0,1fr) 58px 46px 32px 72px;
+  align-items:center;gap:14px;padding:0 10px;border-radius:12px;font-variant-numeric:tabular-nums;
+  color:var(--win-muted);font-size:13px
+}
+.library-name {text-align:left;min-width:0}
+.library-name :is(strong,span) {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.library-name strong {color:var(--win-ink);font-size:16px;font-weight:600}
+.library-track .spec-hint {font-size:11px;letter-spacing:.03em;border:1px solid var(--win-line);padding:1px 6px;justify-self:start;border-radius:5px}
+.library-track .library-add {grid-column:-2;font-size:16px;color:var(--win-ink);font-weight:500}
+.library-track .library-add span {font-size:13px}
+.room-dock-popover .mp-library.management {overflow:auto}
+@media(max-width:700px) {
+ .library-track {grid-template-columns:40px minmax(0,1fr) 36px 42px 48px;gap:6px}
+ .library-track .spec-hint,.queue-eta {display:none}
+ .queue-tools {width:auto;flex-direction:column}
+ .record-window .track-section:has(.pick-many)>div:first-child:has(input) {flex-wrap:wrap}
+}
+
+.room-dock-popover[data-centered=true] .library-track:not(:hover,:focus-within) .library-add[data-again=false] {
+  background:transparent!important;border-color:transparent!important;box-shadow:none!important
+}
+.room-dock-popover[data-centered=true] .library-track .file-more {border-radius:12px;line-height:32px}
+.room-dock-popover[data-centered=true] .library-track .file-more:hover {background:var(--win-tint)}
+.record-window .catalog-page[data-kind=album] .catalog-song .mp-song {line-height:1.45}
+html[data-theme=dark] :is(.record-window,.room-dock-popover[data-centered=true]) .song-row .favorite-button[aria-pressed=false] {opacity:.76}
+/* Keep the sleeve and track list independently readable. */
+.record-window .sleeve-notes {font-size:14px;color:var(--win-muted);overflow-wrap:anywhere;min-width:0}
+.record-window .sleeve-notes strong {color:var(--win-ink)}
+@media(min-width:860px) {
+  .record-window .catalog-page>.catalog-hero,.record-window .song-sleeve {
+    max-height:min(72dvh,770px);overflow:auto;scrollbar-width:thin;
+    scrollbar-color:color-mix(in srgb,var(--win-ink) 16%,transparent) transparent;
+    padding-right:10px;gap:16px
+  }
+  .record-window :is(.catalog-hero,.song-sleeve)>* {flex:none}
+  .record-window [data-kind=artist] .catalog-hero .sleeve {width:min(100%,38vh)}
+  .record-window .catalog-hero .sleeve {margin-block:14px 8px;margin-left:8px}
+}
+html[data-theme] :is(.record-window,.room-dock-popover[data-centered=true]) :is(.song-row,.chakra-list__item > div:has(.quick-order)) {column-gap:4px}
+.song-row .song-art-trigger,.song-row .track-no,.song-row>img {margin-right:8px}
+.song-row>p {margin-right:5px}
+.library-track {column-gap:6px}
+.library-track .library-name {padding-left:7px}
+html[data-theme] :is(.record-window,.room-dock-popover[data-centered=true]) :is(.quick-order,.library-add) {
+  width:72px;min-width:32px;padding-inline:0;overflow:hidden;justify-self:end;white-space:nowrap
+}
+@media(hover:hover) and (pointer:fine) {
+  html[data-theme] :is(.record-window,.room-dock-popover[data-centered=true]) :is(.song-row,.chakra-list__item,.library-track):not(:hover,:focus-within) :is(.quick-order,.library-add)[data-again=false] {width:32px;margin-inline-start:40px}
+  :is(.song-row,.chakra-list__item,.library-track):not(:hover,:focus-within) :is(.quick-order,.library-add)[data-again=false] :is(.order-label,span:not(.chakra-button__icon)) {max-width:0;opacity:0}
+  :is(.song-row,.chakra-list__item):not(:hover,:focus-within) .quick-order[data-again=false] .chakra-button__icon {margin:0}
+  :is(.quick-order .order-label,.library-add span) {max-width:37px;overflow:hidden}
+  html[data-theme] :is(.room-dock-popover,.record-window) :is(.song-row,.chakra-list__item):not(:hover,:focus-within) .save-track {width:32px;min-width:32px;padding:0;overflow:hidden}
+}
+@media(prefers-reduced-motion:no-preference) {
+  html[data-theme] :is(.record-window,.room-dock-popover[data-centered=true]) :is(.quick-order,.library-add,.save-track,.order-label,.library-add span,.quick-order .chakra-button__icon) {
+    transition:width 160ms ease-out,max-width 160ms ease-out,margin 160ms ease-out,opacity 130ms ease-out,background-color 150ms!important
+  }
+}
+
+/* Window depth, records and stable action columns */
+html[data-theme] :is(.record-window,.party-subwindow,.party-settings,.room-dock-popover) button:focus:not(:focus-visible) {
+  outline:none!important;box-shadow:none!important
+}
+html[data-theme] .record-window .catalog-hero-art {position:relative}
+.cover-underlay,.cover-loading {position:absolute;inset:0;background-size:cover;background-position:center;filter:blur(15px);transform:scale(1.14)}
+.cover-loading {background:linear-gradient(135deg,var(--win-hover),var(--win-tint))}
+.record-window .catalog-hero-art .cover-in {position:relative}
+.record-window .catalog-page>.related-records {grid-row:auto}
+.related-records h3,.liner h3 {font:600 15px/1.45 var(--font-ui);letter-spacing:0;color:var(--win-ink)}
+.related-records h3 {margin:24px 0 12px}
+.related-grid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.related-grid button {min-width:0;text-align:left}
+.related-grid :is(img,span) {width:100%;aspect-ratio:1;object-fit:cover;display:grid;place-items:center;border-radius:12px;box-shadow:0 7px 14px -6px #12192d35;background:var(--win-hover)}
+.related-grid strong,.related-grid small {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font-size:14px;margin-top:9px}
+.related-grid small {font-size:12px;color:var(--win-muted);margin-top:2px}
+.related-grid button:hover strong {color:var(--win-accent-ink)}
+.record-window .page-footnote {font-size:11px;opacity:.8}
+.song-preview .sleeve img {width:100%;aspect-ratio:1;object-fit:cover;border-radius:15px;position:relative;z-index:1}
+.song-preview h2 {font-weight:700;line-height:1.2;margin-top:20px}
+.song-preview .liner {width:100%}
+.song-detail .song-sleeve>div:nth-child(2) {width:100%}
+.song-detail .liner>section,.song-detail .liner-fold {width:100%;min-width:0;font-size:14px;line-height:1.7}
+.song-detail .liner-history,.liner-credits,.liner-fold {border-top:1px solid var(--win-line);padding-top:14px}
+.liner-history {display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+.liner-history h3 {margin-right:auto}
+.liner-credits p,.liner-history span,.liner-fold p {color:var(--win-muted);overflow-wrap:anywhere}
+.liner-credits h3 {margin-bottom:6px}
+.liner-fold summary {cursor:pointer;font-weight:600;padding-block:4px}
+html[data-theme] .record-window .liner .similar-row {background:transparent;border:none;gap:10px}
+html[data-theme] .record-window .liner .similar-row:hover {background:var(--win-hover)}
+.song-detail .liner .similar-row > div {min-width:0}
+html[data-theme] .room-dock-popover .library-track :is(.spec-hint,.spec-hint+span) {color:var(--win-ink);opacity:.84}
+.library-track .file-more {transition:opacity 120ms}
+.history-tools {display:flex;justify-content:flex-end;width:108px;flex:none;gap:4px}
+.room-queue-current {position:relative;overflow:hidden}
+.queue-progress {position:absolute;left:0;bottom:0;width:100%;height:3px;background:var(--win-line)}
+.queue-progress i {display:block;height:100%;background:var(--win-accent-ink);transform-origin:left;animation-timing-function:linear;animation-fill-mode:forwards}
+@keyframes queue-elapse {to{transform:scaleX(1)}}
+html[data-theme=light] .party-settings .calendar-paper {background:rgba(255,255,255,.54)!important}
+.play-tools>div:first-child>div>div,.play-tools>div:nth-child(2),.play-tools summary {padding-block:7px;min-height:46px;font-size:14px;font-weight:500}
+.play-tools>div:first-child>div>div,.play-tools>div:nth-child(2) {border-bottom:1px solid currentColor;border-color:color-mix(in srgb,currentColor 10%,transparent)}
+.play-tools summary {cursor:pointer;line-height:32px}
+html[data-theme] .play-tools .room-pause-control {width:auto!important;min-width:0;flex:none}
+html[data-theme] .play-tools>div:nth-child(2)>button {background:transparent!important;padding:0;font-weight:500}
+.chakra-popover__popper[data-room-center][data-open=false] {transition:visibility 0s 240ms}
+@media(prefers-reduced-motion:no-preference){
+  .chakra-popover__popper[data-room-center=true] {scale:1;transform-origin:0 0;transition:scale 260ms ease,opacity 210ms ease}
+  body:has(.chakra-modal__content) .chakra-popover__popper[data-room-center=true][data-open=true] {scale:.97;opacity:.78;pointer-events:none!important}
+  .record-window .cover-in,.song-detail .liner:not(.song-preview *) {animation:record-in 240ms ease-out both}
+  .record-window .catalog-page .track-section,.related-grid {animation:record-in 180ms ease-out}
+  @keyframes record-in {from{opacity:0}to{opacity:1}}
+}
+
+@media(prefers-reduced-motion:no-preference){
+  .record-window [data-catalog-navigation] .catalog-page:not([hidden]) .sleeve {animation:sleeve-enter .24s cubic-bezier(.2,.65,.24,1)}
+  @keyframes sleeve-enter {from{opacity:.45;transform:scale(.96)}to{opacity:1;transform:none}}
+}
+@media(max-width:700px) {
+ .library-track .library-add[data-again=false]{margin-inline-start:0!important}
+ .library-track:has(.library-add){grid-template-columns:40px minmax(0,1fr) 36px 32px 72px}
+}
+
+/* Keep the moving sleeve above both the dialog and its backdrop. */
+img.moving-record {position:fixed;z-index:2000;object-fit:cover;max-width:none;pointer-events:none;transform-origin:0 0;will-change:transform;box-shadow:0 16px 40px -10px #10162b55}
+.record-window[data-flying] :is(.catalog-hero-art,.song-sleeve .sleeve>*) {visibility:hidden}
+.record-window [data-catalog-navigation=art] .catalog-page:not([hidden]) .sleeve {animation:none}
+@media(prefers-reduced-motion:no-preference){
+  .record-window [data-catalog-navigation=art] .catalog-page:not([hidden]) .catalog-hero>div:last-child,
+  .record-window [data-catalog-navigation=art] .catalog-page:not([hidden]) .chakra-tabs {animation:record-in .23s ease-out both}
+  .record-window[data-flying] .sleeve::before {animation:record-in .24s .10s ease-out both}
+}
+
+img[data-cover-return] {visibility:hidden}
+
+/* Compare a pair in place, preserving the library scroll and filter state. */
+.recording-check {container-type:inline-size;padding:0 4px}
+.recording-check .check-caption,.check-file .check-spec {font-size:12px;color:var(--win-muted);font-variant-numeric:tabular-nums}
+.check-pair {padding:14px 4px;border-top:1px solid var(--win-line-soft)}
+.check-files {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px}
+.check-file {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;padding:10px 12px;border-radius:14px;background:rgb(var(--paper)/.29)}
+.check-file:hover,.check-file:focus-within {background:var(--win-tint)}
+.check-file .library-name strong {font-size:14px}
+.check-file .library-name span {font-size:12px;color:var(--win-muted)}
+.check-file .check-spec {grid-column:1/-1;overflow-wrap:anywhere}
+.check-file .library-add {min-width:32px;padding:5px}
+.check-file .library-add span {display:none}
+@container (max-width: 670px) {.check-files {grid-template-columns:minmax(0,1fr);gap:6px}}
