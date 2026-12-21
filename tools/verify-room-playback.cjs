@@ -510,7 +510,18 @@ async function checkDissolve(page) {
     await page.waitForFunction(() => document.querySelector('.open-room-player').style.getPropertyValue('--track-ink'));
     await sleep(850);
     const startColor = await color();
-    await scene.evaluate(node => { node.dataset.fixturePreserved = 'yes'; });
+    await scene.evaluate(node => {
+      node.dataset.fixturePreserved = 'yes';
+      // Record the palette in the renderer before triggering the cut. A slow
+      // runner can finish the fade between two Playwright round trips.
+      const ctx = document.createElement('canvas').getContext('2d');
+      window.fixturePalette = new Set();
+      window.fixtureObserver = new MutationObserver(() => {
+        ctx.fillStyle = node.style.getPropertyValue('--scene-1').trim();
+        window.fixturePalette.add(ctx.fillStyle);
+      });
+      window.fixtureObserver.observe(node, { attributes: true, attributeFilter: ['style'] });
+    });
     const start = await page.evaluate(() => performance.now());
     mock.event('SetNowPlaying', incoming, '测试访客', 0, 0, false);
     const oldLyrics = page.locator('.room-track-lyric-stack [data-track-text=outgoing]');
@@ -540,15 +551,7 @@ async function checkDissolve(page) {
       return { samples, lyricOverlap: outgoing.endTime - incoming.delay,
         coverIn: coverIn.endTime, coverOut: coverOut.endTime };
     });
-    const [transition, midColor] = await Promise.all([frames, (async () => {
-      await page.waitForFunction(from => {
-        const context = document.createElement('canvas').getContext('2d');
-        context.fillStyle = getComputedStyle(document.querySelector('.ambient-layer')).getPropertyValue('--scene-1').trim();
-        return context.fillStyle !== from && document.querySelector('.room-track-art-layer[data-track-enter=true]');
-      }, startColor);
-      return color();
-    })()]);
-    const { samples, lyricOverlap, coverIn, coverOut } = transition;
+    const { samples, lyricOverlap, coverIn, coverOut } = await frames;
     assert.ok(Math.abs(coverIn - 640) < 1 && Math.abs(coverOut - coverIn) < 1, 'Both covers use the 640ms transition');
     assert.ok(samples.some(frame => frame.previousCover > .05 && frame.cover > .05), 'Covers crossfade');
     assert.ok(samples.at(-1).previousCover < samples[0].previousCover, 'The old cover fades away');
@@ -558,7 +561,14 @@ async function checkDissolve(page) {
       'The incoming cover fades in continuously');
     await page.waitForFunction(() => !document.querySelector('.room-track-art-layer[aria-hidden=true]'));
     await page.waitForFunction(at => performance.now() - at >= 930, start);
-    assert.notEqual(await color(), midColor);
+    const endColor = await color();
+    const palette = await page.evaluate(() => {
+      window.fixtureObserver.disconnect();
+      return [...window.fixturePalette];
+    });
+    assert.notEqual(endColor, startColor, 'The incoming artwork changes the palette');
+    assert.ok(palette.some(value => value !== startColor && value !== endColor),
+      'The background painted an intermediate color during the crossfade');
     assert.equal(await scene.getAttribute('data-fixture-preserved'), 'yes');
     assert.equal(await scene.count(), 1);
 
