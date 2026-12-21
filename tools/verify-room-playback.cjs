@@ -521,37 +521,47 @@ async function checkDissolve(page) {
         window.fixturePalette.add(ctx.fillStyle);
       });
       window.fixtureObserver.observe(node, { attributes: true, attributeFilter: ['style'] });
+      // Capture the transient layers at commit, before the browser can remove
+      // them. Sample the actual CSS effects at deterministic timeline offsets.
+      const layers = [
+        '.room-track-lyric-stack [data-track-text=outgoing]',
+        '.room-track-lyric-stack [data-track-text=incoming]',
+        '.room-track-art-layer[data-track-enter=true]:not([aria-hidden=true])',
+        '.room-track-art-layer[aria-hidden=true]',
+      ];
+      const observer = new MutationObserver(() => {
+        const nodes = layers.map(selector => document.querySelector(selector));
+        if (!nodes.every(Boolean)) return;
+        const animations = nodes.map(el => el.getAnimations()[0]);
+        if (!animations.every(Boolean)) return;
+        observer.disconnect();
+        const timings = animations.map(animation => animation.effect.getComputedTiming());
+        const times = animations.map(animation => animation.currentTime);
+        const samples = [];
+        try {
+          for (let t = 0; t <= 560; t += 20) {
+            animations.forEach(animation => { animation.currentTime = t; });
+            const [old, next, cover, previousCover] = nodes.map(el => Number(getComputedStyle(el).opacity));
+            samples.push({ old, next, cover, previousCover });
+          }
+        } finally {
+          animations.forEach((animation, index) => { animation.currentTime = times[index] ?? 0; });
+        }
+        window.fixtureTransition = {
+          samples, oldText: nodes[0].textContent,
+          lyricOverlap: timings[0].endTime - timings[1].delay,
+          coverIn: timings[2].endTime, coverOut: timings[3].endTime,
+        };
+      });
+      observer.observe(document.querySelector('.open-room-player'), {
+        subtree: true, childList: true, attributes: true,
+      });
     });
     const start = await page.evaluate(() => performance.now());
     mock.event('SetNowPlaying', incoming, '测试访客', 0, 0, false);
-    const oldLyrics = page.locator('.room-track-lyric-stack [data-track-text=outgoing]');
-    await oldLyrics.waitFor({ state: 'attached' });
-    assert.match(await oldLyrics.textContent(), /上一首最后一行/);
-    const frames = page.evaluate(async () => {
-      const timing = selector => document.querySelector(selector).getAnimations()[0].effect.getComputedTiming();
-      const outgoing = timing('.room-track-lyric-stack [data-track-text=outgoing]');
-      const incoming = timing('.room-track-lyric-stack [data-track-text=incoming]');
-      const coverIn = timing('.room-track-art-layer[data-track-enter=true]');
-      const coverOut = timing('.room-track-art-layer[aria-hidden=true]');
-      const opacity = selector => {
-        const node = document.querySelector(selector);
-        return node ? Number(getComputedStyle(node).opacity) : 0;
-      };
-      const samples = [];
-      const start = performance.now();
-      while (performance.now() - start < 560) {
-        await new Promise(requestAnimationFrame);
-        samples.push({
-          old: opacity('.room-track-lyric-stack [data-track-text=outgoing]'),
-          next: opacity('.room-track-lyric-stack [data-track-text=incoming]'),
-          previousCover: opacity('.room-track-art-layer[aria-hidden=true]'),
-          cover: opacity('.room-track-art-layer:not([aria-hidden=true])'),
-        });
-      }
-      return { samples, lyricOverlap: outgoing.endTime - incoming.delay,
-        coverIn: coverIn.endTime, coverOut: coverOut.endTime };
-    });
-    const { samples, lyricOverlap, coverIn, coverOut } = await frames;
+    await page.waitForFunction(() => !!window.fixtureTransition);
+    const { samples, oldText, lyricOverlap, coverIn, coverOut } = await page.evaluate(() => window.fixtureTransition);
+    assert.match(oldText, /上一首最后一行/);
     assert.ok(Math.abs(coverIn - 640) < 1 && Math.abs(coverOut - coverIn) < 1, 'Both covers use the 640ms transition');
     assert.ok(samples.some(frame => frame.previousCover > .05 && frame.cover > .05), 'Covers crossfade');
     assert.ok(samples.at(-1).previousCover < samples[0].previousCover, 'The old cover fades away');
@@ -572,9 +582,18 @@ async function checkDissolve(page) {
     assert.equal(await scene.getAttribute('data-fixture-preserved'), 'yes');
     assert.equal(await scene.count(), 1);
 
+    await page.evaluate(() => {
+      const observer = new MutationObserver(() => {
+        const art = document.querySelector('.room-track-art-layer[data-decoding=true]');
+        if (!art) return;
+        window.fixtureDecodingOpacity = getComputedStyle(art).opacity;
+        observer.disconnect();
+      });
+      observer.observe(document.querySelector('.open-room-player'), { subtree: true, childList: true, attributes: true });
+    });
     mock.event('SetNowPlaying', slow, '测试访客', 0, 0, false);
     await page.getByRole('heading', { name: slow.name }).waitFor();
-    assert.equal(await page.locator('.room-track-art-layer[data-decoding=true]').evaluate(node => getComputedStyle(node).opacity), '0');
+    assert.equal(await page.evaluate(() => window.fixtureDecodingOpacity), '0');
     await page.waitForFunction(() => !document.querySelector('.room-track-art-layer[aria-hidden=true]'));
     assert.equal(await page.locator('.room-track-art-layer .album-empty').count(), 1);
     const keptColor = await color();
