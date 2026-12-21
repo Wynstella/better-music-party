@@ -1,64 +1,66 @@
 # Better Music Party · 更好的一起听
 
-**beta3.0** · 和朋友在同一段旋律里相遇。
+**简体中文** · [English](README.en.md)　｜　[更新记录](CHANGELOG.md) · [下载发布包](https://github.com/Wynstella/better-music-party/releases) · [反馈问题](https://github.com/Wynstella/better-music-party/issues)
 
-基于 [EveElseIf/MusicParty](https://github.com/EveElseIf/MusicParty) 改进的多人同步听歌项目。房主在 Windows 上运行音乐房间，朋友通过浏览器加入，一起点歌、聊天、点赞。
+[![构建与双人播放测试](https://github.com/Wynstella/better-music-party/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Wynstella/better-music-party/actions/workflows/build.yml) [![源码版本](https://img.shields.io/badge/source-Beta%203.0-65538b)](https://github.com/Wynstella/better-music-party/tree/beta3.0)
+
+一个可以自己搭建的在线听歌房间。把链接发给朋友，大家轮流点歌，听到同一句歌词，在聊天里标出喜欢的那一秒。每个人都能单独选音质、调音量，或暂停自己的播放。
+
+![四人听歌房间，左侧为同步歌词，右侧为专辑封面和聊天，底部为播放控制](docs/screenshots/room.jpg)
+
+*截图来自 Beta 3.0 的实际网页。演示账号、聊天、曲目、封面和统计均为虚构数据。点击图片可查看大图。*
+
+[加入房间](#join) · [搭建房间](#host) · [邀请朋友](#invite) · [音频助手](#audio) · [隐私与升级](#privacy) · [常见问题](#faq)
+
+<a name="join"></a>
+## 收到邀请后，怎么一起听？
+
+1. 用浏览器打开房主发来的链接。若浏览器阻止自动播放，将鼠标移到底部进度条，点一下播放。
+2. 点左下角 **点歌**，搜索歌曲、打开歌单，或拖入本地音频和同名的 `.lrc` 歌词。浏览歌手或专辑时，当前歌曲会继续播放。
+3. 点歌曲旁的 **＋** 加入待播。**再点** 表示房间里今天有人点过这首歌。底部播放条右侧可以查看队列、点歌人和预计播放时间。
+4. 想收藏歌曲时，在 **账号与设置 → 账号与歌单** 扫码登录自己的网易云账号。拇指是房间点赞，红心会加入你自己的网易云收藏。
+
+| 从专辑点歌 | 查看接下来播什么 |
+| --- | --- |
+| [![专辑详情、逐首红心与整张专辑点歌](docs/screenshots/album.jpg)](docs/screenshots/album.jpg) | [![待播顺序、点歌人和预计播放时间](docs/screenshots/queue.jpg)](docs/screenshots/queue.jpg) |
+
+房主可以选 **顺序播放** 或 **轮流点歌**，也可以开启空队列自动续播。默认由房主控制全房间暂停、切歌、拖动进度、调整顺序和删除他人的歌曲。房主可以单独开放部分操作。
 
 ## Beta 3.0 · 我的音乐档案
 
-点击右上角头像，查看一起听报告、听歌日历和音乐画像。旧版累计时长保留，新增曲目明细从升级后开始记录。报告支持三种样式和长图导出。
+点右上角头像打开档案，齿轮仍然进入设置。
 
-网易云数据按栏目授权，支持仅本地模式。授权请求经过房间服务器，请只在信任的房间登录。共同偏好需要双方同意。[详细说明](docs/beta-3.0.md) · [更新记录](CHANGELOG.md)
+| 一起听报告 · 松石画报 | 音乐画像 · 暮色唱片 |
+| --- | --- |
+| [![听歌日历、每日收听与时段分布](docs/screenshots/report.jpg)](docs/screenshots/report.jpg) | [![六维收听分布、节拍估算与封面色谱](docs/screenshots/portrait.jpg)](docs/screenshots/portrait.jpg) |
 
-## 功能
+- **找回某一天的歌。** 按近七天、本月、今年或全部查看，点日历里的日期回听。报告包含同听伙伴、常听歌曲与歌手排行，可选三种样式并保存长图。
+- **看看自己常听什么。** 在「隐私与数据」中按需开启音乐画像和网易云栏目。进入画像后点「加载已授权栏目」，可结合听歌排行、最近播放、专辑、红心和歌单分析偏好。节拍和歌词语言是估算值，样本较少时显示条形图。
+- **分清两种记录。** 网易云收藏不会增加音趴时长。「已播」每天换页，历史记录仍可在日历查看。旧版累计时长保留，个人逐曲明细从升级到 3.0 后开始记录，以北京时间分日。
 
-- **一起听**：统一播放进度，浏览搜索、歌单、歌手和专辑时持续播放，断线后重新同步。
-- **搜索点歌**：网易云搜索、歌手热门歌曲、最近专辑、专辑内点歌；列表滚动加载，待播支持置顶和删除。
-- **播放器**：封面、实时歌词、沉浸视图和进度同步。音质由每个人独立选择，默认请求无损，实际音质取决于账号和歌曲权限。
-- **本地音频输出**：网页可连接 Windows 音频助手，用 mpv 选择 USB DAC、WASAPI 独占/共享和个人音量；缺少 mpv 时自动下载并校验便携版。[使用与构建说明](docs/audio-output.md)。
-- **个人账号**：访客扫码登录自己的网易云后，可以收藏当前歌曲、关注歌手、读取歌单。公开账号绑定仅用于浏览歌单。
-- **互动**：拇指点赞、红色实心收藏心形；聊天区用小字号同步显示加入、为具体歌曲点赞和加红心的动态。
-- **启动器**：启动和停止本机服务、加密保存房主 Cookie、打开 SakuraFrp、复制邀请链接。
-- **自适应界面**：支持电脑和手机，账号和偏好集中在设置窗口。
+[报告与授权说明](docs/beta-3.0.md)
 
-## 下载并运行（Windows x64）
+<a name="host"></a>
+## 搭建房间
 
-Beta 3.0 可按下文从源码运行。[Releases](https://github.com/Wynstella/better-music-party/releases) 中的 Windows 预编译包请以实际标注的版本为准。下载后完整解压。
+每个实例提供一个房间。访客只需要浏览器，下面的步骤由房主完成。
 
-1. 双击 `BetterMusicParty.exe`，保留旁边的 `backend`、`web`、`netease`、`runtime` 和 `MusicFlow` 文件夹。
-2. 首次运行在启动器内输入房主网易云 Cookie，点击「启动音乐房间」。有效期间无需反复输入。
-3. 浏览器打开 [http://127.0.0.1:5000](http://127.0.0.1:5000)。首次听歌可能需要点击播放。
-4. 访客可在「账号与设置」中修改昵称、扫码登录各自的网易云账号。
+| 想怎么运行 | 推荐入口 | 默认地址 |
+| --- | --- | --- |
+| 在 Windows 上用完整的 3.0 网页 | [从源码启动](#windows) | `127.0.0.1:5000` |
+| 部署到已有服务器 | [Docker Compose](#docker) | `127.0.0.1:2706` |
+| 不安装开发工具 | [Windows 预编译包](#release) | `127.0.0.1:5000` |
 
-下载包包含 Node.js 和 .NET 运行环境，无需安装开发工具。仍需联网获取网易云的歌曲、封面及账号信息。其他系统请使用源码；本次只提供 Windows x64 二进制包。
+> **版本提示**　本文介绍 `main` 分支的 Beta 3.0。写作时最新 Windows 发布包是 Beta 2.0，功能有差异。GitHub 自动生成的 Source code 压缩包需要自行构建。
 
-### 外网一起听
+<a name="windows"></a>
+### Windows 源码启动
 
-SakuraFrp 或其他反向代理的隧道目标设为 **`127.0.0.1:5000`**。3001 是内部网页服务，3002 是网易云 API，分享入口请指向 5000。
-
-HTTPS 的证书、域名和穿透节点由隧道服务提供。SakuraFrp 配置见 [自动 HTTPS 文档](https://doc.natfrp.com/frpc/auto-https.html)。在启动器填入实际公网地址后，复制链接邀请朋友。
-
-本版本使用 SignalR 长轮询，不要求隧道支持 WebSocket。当前是单房间设计，访客可以点歌、切歌、调整进度及管理待播队列；需要限制访客时，可在代理或隧道入口设置访问控制。
-
-### 登录保存
-
-- 房主 Cookie 在 `%LOCALAPPDATA%\MusicPartyLauncher\owner-cookie.bin` 中使用 Windows DPAPI 加密保存。
-- 访客授权加密保存在 `%LOCALAPPDATA%\MusicParty`；其中 `keys` 和 `users.dat` 属于私密运行数据。
-- 应用保存登录，但网易云仍可使会话失效；届时重新登录即可。
-- 关注和红心属于操作访客的账号，房间音源使用房主账号的权限。
-- Cookie、运行数据及带凭据的配置不应提交到 GitHub。
-
-### 从旧版升级
-
-- 同时升级前端与后端。升级完成后，请刷新已经打开的房间页面，以使用新的播放和队列协议。
-- 房主需要在浏览器的「账号与设置」中，使用房间配置的房主网易云账号扫码登录，才能暂停或恢复全房间播放以及下载歌曲。此前通过公开账号 ID 绑定的房主也需要扫码验证。原有公开绑定仍可用于浏览歌单。
-- 待播队列最多容纳 100 首，房间同时最多处理 8 个歌曲信息查询。每分钟每位访客最多提交 100 次查询，全房间合计最多 150 次。遇到队列满或查询限额时，页面会提示原因，可在有名额后重试。
-
-## 从源码运行
-
-需要 Windows、Node.js 22.13 或更高版本、pnpm 11.21.0 和当前修补版本的 .NET 10 SDK。网页使用 Next.js 16，CI 和容器使用 Node.js 24 LTS。
+准备 Git、Node.js 24、.NET 10 SDK 和可用的网易云音乐账号。在 PowerShell 中运行以下命令。已有仓库时，直接进入仓库根目录，从安装 pnpm 开始。
 
 ```powershell
+git clone https://github.com/Wynstella/better-music-party.git
+cd better-music-party
 npm install -g pnpm@11.21.0
 cd music-party
 pnpm install --frozen-lockfile
@@ -69,56 +71,82 @@ dotnet publish MusicPartyLauncher/MusicPartyLauncher.csproj -c Release -r win-x6
 .\MusicPartyLauncher\publish\MusicPartyLauncher.exe
 ```
 
-源码启动器、Docker 和 Windows 发布包共享 `scripts/netease-provider` 的依赖锁，统一使用 `NeteaseCloudMusicApi@4.34.1`。源码启动器会在首次运行或依赖锁变更时安装依赖。启动器会检查端口占用和网页构建资源。请在房间关闭后再覆盖 `.next` 目录。
+启动器需要留在项目目录内。首次运行时，在启动器本地输入房主网易云 Cookie，点击 **启动音乐房间**。启动器会安装网易云接口依赖。服务就绪后打开 [本机房间](http://127.0.0.1:5000)，再用同一个网易云账号扫码登录网页，以获得房主权限。
 
-### 构建 Windows 发布包
-
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts/build-release.ps1
-```
-
-打包前请用 `-MusicFlowPublishPath` 指定干净的 MusicFlow 发布目录，不要包含个人配置或下载记录。脚本在独立目录构建，输出 ZIP 和 SHA-256 校验文件到 `artifacts`。发布包包含 Next.js standalone 网页、独立运行的 .NET 10 后端和启动器。Windows x64 自包含的后端、启动器和音频助手至少使用 .NET 10.0.16。SDK 默认运行时低于这个版本时，构建会自动从 NuGet 恢复 10.0.16。构建需要联网恢复依赖，并下载当前 Node.js 版本对应的许可证。
-
+<a name="docker"></a>
 ### Docker Compose
 
-默认启用网易云。先在 shell 环境中设置房主的 `MUSICPARTY_NETEASE_COOKIE`，或把它放在本地 `.env` 中，然后构建并启动当前仓库的容器。启动后使用 `http://127.0.0.1:2706`。
+在项目根目录创建仅自己可读的 `.env`，单独一行填写 `MUSICPARTY_NETEASE_COOKIE='替换为房主的 Cookie'`。也可以通过部署环境注入同名变量。请勿提交该文件。
 
 ```sh
+docker compose config --quiet
 docker compose up --build -d
 ```
 
-QQ 音乐和哔哩哔哩均需显式启用。配置所需环境变量后，将对应的配置文件加到 Compose 命令中。两份配置可同时使用。
+打开 [容器房间](http://127.0.0.1:2706)。默认配置将宿主机的 `2706` 映射到容器的 `5000`，可能允许其他设备直连。只供本机反代时，将端口映射改为 `127.0.0.1:2706:5000`。默认 Compose 未挂载持久卷，长期部署前请为后端配置 `DataPath` 并将卷挂载到同一路径。
 
-| 可选来源 | 环境变量 | 添加到 Compose 命令 |
-| --- | --- | --- |
-| QQ 音乐 | `MUSICPARTY_QQ_COOKIE` | `-f docker-compose.qq.yml` |
-| 哔哩哔哩 | `MUSICPARTY_BILIBILI_SESSDATA`（仅值） | `-f docker-compose.bilibili.yml` |
+<details>
+<summary>可选音源与 Windows 打包</summary>
+
+QQ 音乐需设置 `MUSICPARTY_QQ_COOKIE`，哔哩哔哩需设置 `MUSICPARTY_BILIBILI_SESSDATA`（仅值）。在默认 Compose 文件后追加相应配置，可组合使用。
 
 ```sh
 docker compose -f docker-compose.yml -f docker-compose.qq.yml up --build -d
+docker compose -f docker-compose.yml -f docker-compose.bilibili.yml up --build -d
 ```
 
-使用相同的 `-f` 参数运行 `docker compose config --quiet` 可检查配置并避免输出已解析的凭据。Compose 校验必填变量，后端启动时检查输入格式并验证已启用的账号。
+如需自行制作 Windows 完整发布包，先准备独立的 MusicFlow 发布目录，确保其中没有个人配置或下载记录。日常从源码开房无需执行此步骤。
 
-## 开发结构
+```powershell
+.\scripts\build-release.ps1 -MusicFlowPublishPath "C:\Build\MusicFlow"
+```
 
-| 目录 | 用途 |
+脚本将 ZIP 和 SHA-256 校验文件写入 `artifacts`。
+
+</details>
+
+<a name="release"></a>
+### Windows 预编译包
+
+从 [Releases](https://github.com/Wynstella/better-music-party/releases) 选择带 `windows-x64.zip` 的附件，完整解压，保留旁边的子目录。运行 `BetterMusicParty.exe`，输入房主 Cookie 后启动。包内含 Node.js 和 .NET 运行环境，使用在线音源仍需要联网。
+
+<a name="invite"></a>
+## 邀请朋友
+
+先在本机点一首歌确认能播放，再将 HTTPS 反向代理或内网穿透指向房间入口。Windows 启动器使用 `127.0.0.1:5000`，默认 Docker 部署使用宿主机的 `127.0.0.1:2706`。将生成的 **HTTPS 地址** 发给朋友。
+
+不要公开内部网页端口 `3001`、网易云接口端口 `3002` 或本地音频助手端口 `47836`。房间通过 SignalR 长轮询同步，代理应允许长请求。私人房间建议在代理入口限制访问。[SakuraFrp 自动 HTTPS 配置](https://doc.natfrp.com/frpc/auto-https.html)
+
+<a name="audio"></a>
+## 浏览器播放与 Windows 音频助手
+
+浏览器默认就能收听。需要独立选择 USB DAC、使用 mpv 的 WASAPI 共享或独占输出，或将迷你播放器放到任务栏时，在**收听者自己的 Windows 电脑**上运行音频助手。
+
+1. 打开 **设置 → 播放与音频 → 音频输出**，启动助手并输入本机显示的 8 位配对码。
+2. 选择已有的 `mpv.exe` 或让助手安装便携版，再选择设备和输出模式。独占模式下其他程序可能暂时无法使用同一设备。
+3. 按需开启任务栏迷你播放器。保持房间网页打开，播放器会跟随当前负责播放的标签页。
+
+[音频助手与设备设置](docs/audio-output.md) · [任务栏播放器](docs/taskbar-mini.md)
+
+<a name="privacy"></a>
+## 隐私与升级
+
+- **只在信任的房间登录。** 房间的网易云音源取决于房主账号权限。访客授权请求经过房间服务器，部署者在技术上能接触这些数据。共同偏好需双方同意。
+- **仅本地模式**会阻止报告额外请求网易云数据，正常播放和歌单请求仍会联网。撤销授权不会删除过去的房间动态。
+- **升级前先停服并备份。** Windows 默认使用 `%LOCALAPPDATA%\MusicParty` 保存房间数据，启动器将房主凭据加密保存在 `%LOCALAPPDATA%\MusicPartyLauncher\owner-cookie.bin`。请将备份、密钥、Cookie 和原始日志留在私密位置。前后端一起升级后，刷新已打开的页面。
+
+<a name="faq"></a>
+## 常见问题
+
+| 现象 | 先检查这里 |
 | --- | --- |
-| `music-party` | Next.js / React / Chakra UI 前端 |
-| `MusicParty` | ASP.NET Core API、SignalR、队列和聊天动态 |
-| `MusicPartyLauncher` | Windows 启动器 |
-| `MusicParty.Audio` | 访客本地音频助手、mpv 安装和 WASAPI 输出 |
-| `NeteaseCloudMusicApi` | 网易云适配层 |
-| `MusicApiContract` | 音乐接口和数据模型 |
-| `QQMusicApi`、`BilibiliApi` | 原项目保留的适配器，启动器默认关闭 |
-| `scripts` | 发布构建脚本 |
+| 本机能打开，朋友一直连接中 | 确认发出的是公网 HTTPS 链接，代理指向房间入口并转发完整路径，允许长轮询。 |
+| 看到歌词但没有声音 | 点击播放，检查是否由其他标签页接管。使用 mpv 时先切回浏览器播放，帮助定位输出设备问题。 |
+| 能点歌却看不到房主控制 | 在网页中扫码登录与启动器音源相同的网易云账号。只绑定公开用户 ID 无法验证房主身份。 |
+| 歌单或报告缺少数据 | 检查账号是否过期、栏目是否授权、是否开启仅本地模式。部分歌曲和字段取决于平台实际返回。 |
 
-此 beta 以网易云和 Windows 为主要使用场景。使用 Docker 时，音频助手仍需在访客自己的 Windows 电脑上运行。
+## 开发与致谢
 
-## 来源与依赖
+前端位于 [music-party](music-party)，使用 Next.js、React 和 Chakra UI。[MusicParty](MusicParty) 提供 ASP.NET Core API 和 SignalR 房间服务。[启动器](MusicPartyLauncher) 与 [音频助手](MusicParty.Audio) 是独立的 Windows 程序。[构建流程](.github/workflows/build.yml) 包含播放时钟、历史记录、浏览器交互和双客户端同步测试。
 
-基于 [EveElseIf/MusicParty](https://github.com/EveElseIf/MusicParty) 的 `a6e1634` 版本继续开发，保留原项目历史及作者署名。音乐信息通过 [NeteaseCloudMusicApi](https://github.com/Binaryify/NeteaseCloudMusicApi) 获取。感谢原作者和依赖维护者。
-
-本仓库没有为原项目代码重新声明许可证。第三方组件遵循各自许可证，下载包保留其许可文件。项目不提供音乐文件，可播放性和音质由音乐平台与账号权限决定。
-
-更新内容见 [CHANGELOG.md](CHANGELOG.md)。
+基于 [EveElseIf/MusicParty](https://github.com/EveElseIf/MusicParty) 的 `a6e1634` 继续开发，保留原项目历史和署名。感谢 [NeteaseCloudMusicApi](https://github.com/Binaryify/NeteaseCloudMusicApi) 及其他依赖的维护者。本仓库未为原项目代码重新声明许可证，第三方组件遵循各自的许可。项目不提供音乐文件，仅使用你有权播放和分享的内容。
