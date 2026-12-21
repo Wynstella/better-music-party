@@ -168,12 +168,21 @@ async function event(client, target, matches, from = 0) {
   }
 }
 
-async function enqueue({ page }) {
+async function enqueue({ page }, duplicate = false) {
   await page.getByRole('button', { name: '点歌', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '点歌', exact: true });
   await dialog.getByRole('textbox', { name: '搜索网易云歌曲' }).fill(trackName);
   await dialog.getByRole('button', { name: '搜索', exact: true }).click();
-  await dialog.getByRole('button', { name: `点歌 ${trackName}` }).click();
+  const order = dialog.getByRole('button', { name: `点歌 ${trackName}` });
+  if (duplicate) {
+    const confirmation = page.waitForEvent('dialog').then(async prompt => {
+      const valid = prompt.type() === 'confirm' && prompt.message().includes('已在待播列表');
+      if (valid) await prompt.accept();
+      else await prompt.dismiss();
+      assert.ok(valid, 'Expected the duplicate song confirmation');
+    });
+    await Promise.all([confirmation, order.click()]);
+  } else await order.click();
   const notice = page.locator('.room-track-notice[data-track-notice="ordered"]');
   await notice.last().getByText(trackName, { exact: true }).waitFor({ state: 'visible' });
   assert.ok(await dialog.isVisible(), 'Ordering leaves the search dialog open');
@@ -238,6 +247,7 @@ async function checkRoom(clients) {
   await owner.page.waitForFunction(selector => document.querySelector(selector)?.currentTime > 0.75,
     activeAudio, { timeout });
   await owner.page.getByRole('button', { name: '账号与设置' }).click();
+  await owner.page.getByRole('tab', { name: '播放与音频' }).click();
   await owner.page.getByRole('button', { name: '全房间暂停', exact: true }).click();
   await Promise.all(clients.map(async client => {
     await event(client, 'RoomPlaybackState', ([paused, , id]) => paused && id === first.playbackId);
@@ -256,6 +266,7 @@ async function checkRoom(clients) {
   }));
 
   await owner.page.getByRole('button', { name: '账号与设置' }).click();
+  await owner.page.getByRole('tab', { name: '播放与音频' }).click();
   const coverTransitionCount = await owner.page.evaluate(() => window.fixtureCoverTransitions.length);
   const resume = clients.map(client => client.frames.length);
   await owner.page.getByRole('button', { name: '全房间恢复播放', exact: true }).click();
@@ -306,7 +317,7 @@ async function checkRoom(clients) {
   await owner.page.getByRole('button', { name: '全房间暂停', exact: true }).click();
   await owner.page.keyboard.press('Escape');
   for (let i = 1; i <= 3; i++) {
-    await enqueue(owner);
+    await enqueue(owner, i > 1);
     await queueCount(owner, i);
   }
   for (const client of clients) {
@@ -335,7 +346,7 @@ async function checkRoom(clients) {
 
   await listener.page.getByRole('button', { name: '关闭播放列表', exact: true }).click();
   await listener.page.setViewportSize({ width: 390, height: 844 });
-  await enqueue(listener);
+  await enqueue(listener, true);
   await Promise.all(clients.map(client => queueCount(client, 4)));
   const notice = listener.page.locator('.room-track-notice[data-track-notice="ordered"]').last();
   await notice.waitFor({ state: 'visible' });
@@ -405,7 +416,7 @@ async function checkLocalTracks(clients, origin) {
   const matchedFile = withWavTags(wav, matched, 'Catalog album');
   await drop('filename.wav', matchedFile);
   await Promise.all(clients.map(client => queueCount(client, 1)));
-  await waitFor(() => dialog.getByRole('button', { name: '选择音频' }).isEnabled(), 'First upload is complete');
+  await waitFor(() => dialog.getByRole('button', { name: '本地上传' }).isEnabled(), 'First upload is complete');
   await dialog.locator('input[type=file]').setInputFiles({
     name: 'another-filename.wav', mimeType: 'audio/wav', buffer: withWavTags(wav, fallback, 'Original album'),
   });
@@ -419,6 +430,7 @@ async function checkLocalTracks(clients, origin) {
   assert.ok(await dialog.isVisible());
   await dialog.getByRole('button', { name: '关闭点歌' }).click();
   await page.getByRole('button', { name: '账号与设置' }).click();
+  await page.getByRole('tab', { name: '播放与音频' }).click();
   await page.getByRole('button', { name: '全房间恢复播放', exact: true }).click();
   await page.keyboard.press('Escape');
   const [prepared] = (await Promise.all(clients.map(client => event(client, 'PrepareNextPlayback',

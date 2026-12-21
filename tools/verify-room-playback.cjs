@@ -27,6 +27,7 @@ for (let i = 44; i < pcm.length; i += 2) pcm.writeInt16LE(Math.round(80 * Math.s
 
 async function mockRoom(page, owner = false, clock, audioBytes = pcm) {
   const pending = [];
+  const today = new Set();
   const event = (target, ...args) => pending.push({ type: 1, target, arguments: args });
   const entry = song => ({ actionId: song.playbackId, music: song, enqueuerName: '测试访客' });
   let prepared = null;
@@ -75,6 +76,11 @@ async function mockRoom(page, owner = false, clock, audioBytes = pcm) {
       if (clock && frame.target === 'RequestSetNowPlaying') {
         const position = await clock();
         if (position !== undefined) event('SetNowPlaying', first, '测试访客', position, 0, false);
+      }
+      if (frame.target === 'EnqueueMusic') {
+        const [id, service] = frame.arguments;
+        today.add(service + '/' + id);
+        event('TodayOrders', { day: new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10), keys: [...today] });
       }
       const values = { GetQueueState: queue, GetRoomEvents: [], GetOnlineUsers: [], GetRoomPermissions: owner,
         GetPlaybackHistory: { revision: 0, entries: [] }, GetPreparedPlayback: prepared };
@@ -511,6 +517,11 @@ async function checkDissolve(page) {
     await oldLyrics.waitFor({ state: 'attached' });
     assert.match(await oldLyrics.textContent(), /上一首最后一行/);
     const frames = page.evaluate(async () => {
+      const timing = selector => document.querySelector(selector).getAnimations()[0].effect.getComputedTiming();
+      const outgoing = timing('.room-track-lyric-stack [data-track-text=outgoing]');
+      const incoming = timing('.room-track-lyric-stack [data-track-text=incoming]');
+      const coverIn = timing('.room-track-art-layer[data-track-enter=true]');
+      const coverOut = timing('.room-track-art-layer[aria-hidden=true]');
       const opacity = selector => {
         const node = document.querySelector(selector);
         return node ? Number(getComputedStyle(node).opacity) : 0;
@@ -522,26 +533,27 @@ async function checkDissolve(page) {
         samples.push({
           old: opacity('.room-track-lyric-stack [data-track-text=outgoing]'),
           next: opacity('.room-track-lyric-stack [data-track-text=incoming]'),
+          previousCover: opacity('.room-track-art-layer[aria-hidden=true]'),
           cover: opacity('.room-track-art-layer:not([aria-hidden=true])'),
         });
       }
-      return samples;
+      return { samples, lyricOverlap: outgoing.endTime - incoming.delay,
+        coverIn: coverIn.endTime, coverOut: coverOut.endTime };
     });
-    const overlap = page.locator('.room-track-art-layer[aria-hidden=true]');
-    assert.equal(await overlap.count(), 1);
-    assert.equal(await overlap.evaluate(node => getComputedStyle(node).opacity), '1');
-    const timing = await page.locator('.room-track-art-layer[data-track-enter=true]')
-      .evaluate(node => node.getAnimations()[0].effect.getComputedTiming().endTime);
-    assert.ok(Math.abs(timing - 720) < 1);
-    await page.waitForFunction(from => {
-      const context = document.createElement('canvas').getContext('2d');
-      context.fillStyle = getComputedStyle(document.querySelector('.ambient-layer')).getPropertyValue('--scene-1').trim();
-      return context.fillStyle !== from && document.querySelector('.room-track-art-layer[data-track-enter=true]');
-    }, startColor);
-    const midColor = await color();
-    const samples = await frames;
+    const [transition, midColor] = await Promise.all([frames, (async () => {
+      await page.waitForFunction(from => {
+        const context = document.createElement('canvas').getContext('2d');
+        context.fillStyle = getComputedStyle(document.querySelector('.ambient-layer')).getPropertyValue('--scene-1').trim();
+        return context.fillStyle !== from && document.querySelector('.room-track-art-layer[data-track-enter=true]');
+      }, startColor);
+      return color();
+    })()]);
+    const { samples, lyricOverlap, coverIn, coverOut } = transition;
+    assert.ok(Math.abs(coverIn - 640) < 1 && Math.abs(coverOut - coverIn) < 1, 'Both covers use the 640ms transition');
+    assert.ok(samples.some(frame => frame.previousCover > .05 && frame.cover > .05), 'Covers crossfade');
+    assert.ok(samples.at(-1).previousCover < samples[0].previousCover, 'The old cover fades away');
     assert.ok(samples.every(frame => Math.min(frame.old, frame.next) < .3), 'No two sharp lyric lines compete');
-    assert.ok(samples.some(frame => frame.old > .02 && frame.next > .02), 'Lyrics overlap without a blank frame');
+    assert.ok(lyricOverlap > 0 && samples.some(frame => frame.next > .3), 'The incoming lyric starts before the outgoing animation ends');
     assert.ok(samples.every((frame, index) => !index || frame.cover >= samples[index - 1].cover - .001),
       'The incoming cover fades in continuously');
     await page.waitForFunction(() => !document.querySelector('.room-track-art-layer[aria-hidden=true]'));
@@ -625,6 +637,7 @@ async function checkPlaylistWindow(page) {
   const list = page.getByText('长歌单', { exact: true });
   const pane = page.locator('.room-discovery-tabs [role=tabpanel]:not([hidden])');
   await list.click();
+  await pane.getByRole('button', { name: '多选', exact: true }).click();
   const checkbox = page.getByLabel('选择下载 Song10', { exact: true });
   await checkbox.check({ force: true });
   const order = page.getByRole('button', { name: '点歌 Song10', exact: true });
