@@ -72,7 +72,7 @@ public sealed class StudioController : ControllerBase
         Response.Headers.CacheControl="private,no-store";
         if(!CanBrowse)return Forbid();
         return Ok(new { lib.Scanning, tracks=lib.Tracks.Select(t=>new {
-            t.Id,t.Name,t.Artists,t.Album,t.Format,t.Bits,t.Rate,t.Kbps,t.Seconds,t.HasCover
+            t.Id,t.Name,t.Artists,t.Album,t.Folder,t.Format,t.Bits,t.Rate,t.Kbps,t.Seconds,t.HasCover
         }) });
     }
     [HttpGet("recordings")]

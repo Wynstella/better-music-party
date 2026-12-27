@@ -247,6 +247,8 @@ function CatalogPage({ target, active, enqueue, onOpen, authenticated, onLogin }
   const [playlistMore, setPlaylistMore] = useState(false);
   const [playlistLoadingMore, setPlaylistLoadingMore] = useState(false);
   const [playlistLoadError, setPlaylistLoadError] = useState('');
+  const playlistLoadLock = useRef(false);
+  const playlistSentinel = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -268,7 +270,7 @@ function CatalogPage({ target, active, enqueue, onOpen, authenticated, onLogin }
             : (await getNeteasePrivateRadar(controller.signal)).songs;
           if (!controller.signal.aborted) setPlaylistSongs(result);
         } else {
-          const result = await getMusicsByPlaylist(target.id, 1, playlistApi);
+          const result = await getMusicsByPlaylist(target.id, 1, playlistApi, controller.signal);
           if (!controller.signal.aborted) {
             setPlaylistSongs(result.map(toSearchSong));
             setPlaylistPage(2);
@@ -281,17 +283,32 @@ function CatalogPage({ target, active, enqueue, onOpen, authenticated, onLogin }
     void fetchDetail(); return () => controller.abort();
   }, [playlistApi, target.id, target.kind, target.playlistType, attempt]);
   const loadMorePlaylist = useCallback(async () => {
-    if (!isCustomPlaylist || !playlistMore || playlistLoadingMore) return;
+    if (!isCustomPlaylist || !playlistMore || playlistLoadingMore || playlistLoadLock.current) return;
+    playlistLoadLock.current = true;
     setPlaylistLoadingMore(true); setPlaylistLoadError('');
     try {
       const result = await getMusicsByPlaylist(target.id, playlistPage, playlistApi);
-      setPlaylistSongs(current => [...current, ...result.map(toSearchSong)]);
+      setPlaylistSongs(current => {
+        const existing = new Set(current.map(song => song.id));
+        return [...current, ...result.filter(song => !existing.has(song.id)).map(toSearchSong)];
+      });
       setPlaylistPage(current => current + 1);
       setPlaylistMore(result.length === 10);
     } catch (e) {
       setPlaylistLoadError(e instanceof Error ? e.message : '更多歌曲加载失败。');
-    } finally { setPlaylistLoadingMore(false); }
+    } finally { playlistLoadLock.current = false; setPlaylistLoadingMore(false); }
   }, [isCustomPlaylist, playlistApi, playlistLoadingMore, playlistMore, playlistPage, target.id]);
+  useEffect(() => {
+    if (!isCustomPlaylist || !playlistMore || playlistLoadError || playlistLoadingMore) return;
+    const sentinel = playlistSentinel.current;
+    const root = scrollRoot.current;
+    if (!sentinel || !root || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) void loadMorePlaylist();
+    }, { root, rootMargin: '420px 0px' });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [isCustomPlaylist, loadMorePlaylist, playlistLoadError, playlistLoadingMore, playlistMore]);
   const detail = artist ?? album?.album;
   const preview=target.origin?.image;
   return <Box ref={scrollRoot} hidden={!active} flex="1" minH={0} minW={0} overflowY="auto" data-kind={target.kind} className="soft-scroll catalog-page" p={{ base: 4, md: 7 }}>
@@ -323,7 +340,9 @@ function CatalogPage({ target, active, enqueue, onOpen, authenticated, onLogin }
     {loading ? <Loading /> : error ? <Failure message={error} retry={() => setAttempt(value => value + 1)} /> : target.kind === 'playlist' ? <Box mt={6}>
       <SongSection songs={playlistSongs} label={target.playlistType === 'daily' ? '今日推荐' : target.playlistType === 'radar' ? '私人雷达' : '歌单歌曲'} enqueue={enqueueForTarget} onOpen={onOpen} showFavorites />
       {isCustomPlaylist && playlistLoadError && <Failure message={playlistLoadError} retry={() => void loadMorePlaylist()} />}
-      {isCustomPlaylist && playlistMore && !playlistLoadError && <Button w="full" mt={4} size="sm" variant="ghost" isLoading={playlistLoadingMore} onClick={() => void loadMorePlaylist()}>加载更多歌曲</Button>}
+      {isCustomPlaylist && playlistMore && !playlistLoadError && <Box ref={playlistSentinel} role="status" aria-live="polite" textAlign="center" py={4}>
+        <Text fontSize="xs" color="gray.500">{playlistLoadingMore ? '正在自动加载更多歌曲…' : '下滑后自动加载更多歌曲'}</Text>
+      </Box>}
       {isCustomPlaylist && !playlistMore && playlistSongs.length > 0 && <Text fontSize="xs" color="gray.500" textAlign="center" py={5}>已加载全部歌曲</Text>}
       {target.playlistType === 'daily' && <Accordion allowToggle mt={5}><HistoryPlaylist enqueue={id => enqueue(id, 'NeteaseCloudMusic')} onOpen={onOpen} onLogin={onLogin} /></Accordion>}
     </Box> : detail && <>

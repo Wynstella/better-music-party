@@ -1,5 +1,5 @@
 import { Box, Image, SimpleGrid, Text } from '@chakra-ui/react';
-import { MouseEvent, useEffect, useMemo, useState } from 'react';
+import { MouseEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { getMusicsByPlaylist, getNeteaseDailyRecommendations, getNeteasePrivateRadar, Music } from '../api/api';
 import { catalogOrigin } from './catalogmotion';
 import { CatalogTarget, OpenCatalog } from './songrows';
@@ -70,29 +70,57 @@ function PlaylistCover({ songs, name, playlistId }: { songs: PreviewSong[]; name
   </Box>;
 }
 
-function loadPreview(item: PlaylistCardItem) {
-  if (item.playlistType === 'daily') return getNeteaseDailyRecommendations().then(result => result.songs);
-  if (item.playlistType === 'radar') return getNeteasePrivateRadar().then(result => result.songs);
-  return getMusicsByPlaylist(item.id, 1, item.apiName);
+function loadPreview(item: PlaylistCardItem, signal: AbortSignal) {
+  if (item.playlistType === 'daily') return getNeteaseDailyRecommendations(signal).then(result => result.songs);
+  if (item.playlistType === 'radar') return getNeteasePrivateRadar(signal).then(result => result.songs);
+  return getMusicsByPlaylist(item.id, 1, item.apiName, signal);
 }
 
 function PlaylistCard({ item, onOpen }: { item: PlaylistCardItem; onOpen: OpenCatalog }) {
+  const cardRef = useRef<HTMLButtonElement>(null);
   const [songs, setSongs] = useState<PreviewSong[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [visible, setVisible] = useState(item.playlistType !== 'custom');
+  const [loading, setLoading] = useState(item.playlistType !== 'custom');
 
   useEffect(() => {
+    if (item.playlistType !== 'custom') {
+      setVisible(true);
+      return;
+    }
+    setVisible(false);
+    const card = cardRef.current;
+    if (!card || typeof IntersectionObserver === 'undefined') {
+      setVisible(true);
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (!entries.some(entry => entry.isIntersecting)) return;
+      setVisible(true);
+      observer.disconnect();
+    }, { rootMargin: '240px' });
+    observer.observe(card);
+    return () => observer.disconnect();
+  }, [item.apiName, item.id, item.playlistType]);
+
+  useEffect(() => {
+    if (!visible) {
+      setSongs([]);
+      setLoading(false);
+      return;
+    }
+    const controller = new AbortController();
     let active = true;
     setSongs([]);
     setLoading(true);
-    void loadPreview(item).then(result => {
+    void loadPreview(item, controller.signal).then(result => {
       if (active) setSongs(result);
     }).catch(() => {
-      if (active) setSongs([]);
+      if (active && !controller.signal.aborted) setSongs([]);
     }).finally(() => {
-      if (active) setLoading(false);
+      if (active && !controller.signal.aborted) setLoading(false);
     });
-    return () => { active = false; };
-  }, [item.apiName, item.id, item.playlistType]);
+    return () => { active = false; controller.abort(); };
+  }, [item.apiName, item.id, item.playlistType, visible]);
 
   const open = (event: MouseEvent<HTMLButtonElement>) => {
     const target: CatalogTarget = {
@@ -106,11 +134,13 @@ function PlaylistCard({ item, onOpen }: { item: PlaylistCardItem; onOpen: OpenCa
     onOpen(target);
   };
 
-  const count = item.playlistType === 'custom'
-    ? '点击查看歌曲'
+  const count = item.playlistType === 'custom' && !visible
+    ? '滚动到这里读取封面'
+    : item.playlistType === 'custom'
+      ? '点击查看歌曲'
     : loading ? '正在读取封面…' : songs.length ? `${songs.length} 首歌曲` : '打开后读取歌曲';
 
-  return <button type="button" className="catalog-album featured-playlist-card" aria-label={`打开歌单 ${item.name}`} onClick={open}>
+  return <button ref={cardRef} type="button" className="catalog-album featured-playlist-card" aria-label={`打开歌单 ${item.name}`} onClick={open}>
     <Box aspectRatio={1} overflow="hidden" borderRadius="14px" bg="var(--accent-soft)">
       <PlaylistCover songs={songs} name={item.name} playlistId={item.id} />
     </Box>

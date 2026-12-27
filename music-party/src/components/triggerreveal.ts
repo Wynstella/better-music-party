@@ -61,8 +61,23 @@ export function useTriggerReveal(open: boolean, origin: TriggerOrigin, exited?:(
     const effect=panel.animate([start,open?full:small],{
       duration:(lite?150:open?290:200)*remaining,easing:open?'cubic-bezier(.26,.62,.23,1)':'cubic-bezier(.35,.04,.62,.48)',fill:'both'
     });
-    effect.onfinish=()=>{panel.style.willChange=prior;if(open)effect.cancel();else onExit.current?.()};
+    const duration=(lite?150:open?290:200)*remaining;
+    let finishTimer: number | undefined;
+    const finish=()=>{
+      if (finishTimer !== undefined) window.clearTimeout(finishTimer);
+      panel.style.willChange=prior;
+      if(open)effect.cancel();else onExit.current?.();
+    };
+    effect.onfinish=finish;
+    // Chromium can leave a Web Animations effect pending while a portal is
+    // reparented or its body is still decoding images. Never leave the panel
+    // in an in-between state when that happens.
+    finishTimer=window.setTimeout(()=>{
+      if(effect.playState==='running') effect.finish();
+      else if(!open) finish();
+    },duration+120);
     return ()=>{
+      if (finishTimer !== undefined) window.clearTimeout(finishTimer);
       effect.onfinish=null;
       panel.style.willChange=prior;
       if(effect.playState==='running'){

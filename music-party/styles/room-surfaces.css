@@ -98,6 +98,8 @@ html[data-theme=dark] .room-track-notice.glass {
   display: flex;
   flex-direction: column;
   max-height: min(72dvh, calc(100dvh - 120px));
+  contain: layout paint;
+  will-change: transform, opacity;
 }
 .room-dock-popover[data-centered=true] {
   height: min(80dvh, 820px);

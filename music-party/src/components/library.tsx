@@ -62,6 +62,7 @@ export interface Track {
   hasCover: boolean;
   hasLyrics: boolean;
   seconds: number;
+  folder?: string;
 }
 
 interface LibraryResponse {
@@ -78,6 +79,7 @@ interface LocalPreferenceResponse {
 type QualityTier = "hi-res" | "lossless" | "high" | "standard";
 type GroupField = "none" | "artist" | "album" | "format" | "quality";
 type SortField =
+  | "smart"
   | "name"
   | "artist"
   | "album"
@@ -88,8 +90,11 @@ type SortField =
   | "size"
   | "added";
 type SortDir = "asc" | "desc";
+type SearchScope = "all" | "name" | "artist" | "album";
+type MatchFilter = "all" | "matched" | "unmatched";
 type ViewMode = "all" | "duplicates" | "missing";
 type MissingKind = "cover" | "lyrics" | "artist" | "album" | "year" | "suspicious";
+type BrowseMode = "initial" | "artist" | "album" | "folder";
 
 interface EditDraft {
   name: string;
@@ -185,8 +190,27 @@ const MISSING_KINDS: MissingKind[] = [
 const PAGE_SIZES = [30, 50, 100, 200];
 const UNKNOWN_ARTIST = "未知艺人";
 const UNKNOWN_ALBUM = "未分类专辑";
+const UNKNOWN_FOLDER = "根目录";
 const UNKNOWN_FORMAT = "未知";
 const POLL_INTERVAL_MS = 2000;
+const BROWSE_INITIAL_ORDER = ["#", "0-9"].concat(Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ"), "中");
+
+function getFolderLabel(track: Track): string {
+  const folder = (track.folder || "").trim();
+  return folder || UNKNOWN_FOLDER;
+}
+
+function getTrackInitial(value: string): string {
+  const first = Array.from((value || "").trim())[0] || "";
+  if (/^[a-z]$/i.test(first)) return first.toUpperCase();
+  if (/^[0-9]$/.test(first)) return "0-9";
+  if (/^[\u3400-\u9fff]$/.test(first)) return "中";
+  return "#";
+}
+
+function compareBrowseInitial(a: string, b: string): number {
+  return BROWSE_INITIAL_ORDER.indexOf(a) - BROWSE_INITIAL_ORDER.indexOf(b);
+}
 
 function LibraryAdd({id,name,busy,add}:{id:string;name:string;busy:boolean;add:()=>void}){
   const again=useRequested(id,'Library');
@@ -350,6 +374,14 @@ function compareText(a: string, b: string): number {
   });
 }
 
+function compareLibraryText(a: string, b: string): number {
+  const left = (a || "").trim();
+  const right = (b || "").trim();
+  if (!left && right) return 1;
+  if (left && !right) return -1;
+  return compareText(left, right);
+}
+
 function getAddedTimestamp(added: string): number {
   if (!added) return 0;
   const ts = Date.parse(added);
@@ -507,6 +539,10 @@ export function Library({shared=false}:{shared?:boolean}) {
   const [search, setSearch] = useState("");
   const [groupBy, setGroupBy] = useState<GroupField>("none");
   const [selectedGroupKey, setSelectedGroupKey] = useState<string>("");
+  const [browseMode, setBrowseMode] = useState<BrowseMode>("initial");
+  const [browseGroupKey, setBrowseGroupKey] = useState<string>("");
+  const [activeInitial, setActiveInitial] = useState<string>("");
+  const [manage, setManage] = useState(false);
 
   const [artistFilter, setArtistFilter] = useState("");
   const [albumFilter, setAlbumFilter] = useState("");
@@ -514,8 +550,10 @@ export function Library({shared=false}:{shared?:boolean}) {
   const [qualityFilter, setQualityFilter] = useState<"" | QualityTier>("");
   const [missingFilters, setMissingFilters] = useState<MissingKind[]>([]);
 
-  const [sortField, setSortField] = useState<SortField>(shared?"name":"added");
-  const [sortDir, setSortDir] = useState<SortDir>(shared?"asc":"desc");
+  const [searchScope, setSearchScope] = useState<SearchScope>("all");
+  const [matchFilter, setMatchFilter] = useState<MatchFilter>("all");
+  const [sortField, setSortField] = useState<SortField>(shared?"name":"smart");
+  const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(50);
 
@@ -1082,14 +1120,18 @@ export function Library({shared=false}:{shared?:boolean}) {
         const title = (t.name || "").toLowerCase();
         const album = (t.album || "").toLowerCase();
         const artistJoined = getArtistsText(t).toLowerCase();
-        if (
-          title.indexOf(query) === -1 &&
-          album.indexOf(query) === -1 &&
-          artistJoined.indexOf(query) === -1
-        ) {
-          return false;
-        }
+        const searchable = searchScope === "name"
+          ? title
+          : searchScope === "artist"
+            ? artistJoined
+            : searchScope === "album"
+              ? album
+              : `${title} ${artistJoined} ${album}`;
+        if (searchable.indexOf(query) === -1) return false;
       }
+
+      if (matchFilter === "matched" && !t.cloudId) return false;
+      if (matchFilter === "unmatched" && t.cloudId) return false;
 
       if (artistFilter) {
         const hasArtist = Array.isArray(t.artists)
@@ -1130,10 +1172,12 @@ export function Library({shared=false}:{shared?:boolean}) {
     artistFilter,
     duplicateInfo.keyByTrackId,
     formatFilter,
+    matchFilter,
     missingById,
     missingFilters,
     qualityFilter,
     search,
+    searchScope,
     tracks,
     viewMode,
   ]);
@@ -1194,6 +1238,34 @@ export function Library({shared=false}:{shared?:boolean}) {
     return list;
   }, [baseFilteredTracks, groupBy]);
 
+  const browseGroupBuckets = useMemo<GroupBucket[]>(() => {
+    if (browseMode === "initial") return [];
+    const map = new Map<string, GroupBucket>();
+    for (let i = 0; i < baseFilteredTracks.length; i += 1) {
+      const track = baseFilteredTracks[i];
+      const key = browseMode === "artist"
+        ? (getPrimaryArtist(track) || UNKNOWN_ARTIST)
+        : browseMode === "album"
+          ? ((track.album || "").trim() || UNKNOWN_ALBUM)
+          : getFolderLabel(track);
+      const current = map.get(key);
+      if (current) {
+        current.count += 1;
+        current.seconds += Math.max(0, track.seconds || 0);
+        current.size += Math.max(0, track.size || 0);
+      } else {
+        map.set(key, {
+          key,
+          label: key,
+          count: 1,
+          seconds: Math.max(0, track.seconds || 0),
+          size: Math.max(0, track.size || 0),
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => compareLibraryText(a.label, b.label));
+  }, [baseFilteredTracks, browseMode]);
+
   useEffect(() => {
     if (groupBy === "none") {
       setSelectedGroupKey("");
@@ -1207,8 +1279,17 @@ export function Library({shared=false}:{shared?:boolean}) {
     }
   }, [groupBuckets, groupBy, selectedGroupKey]);
 
+  const browseFilteredTracks = useMemo(() => {
+    if (browseMode === "initial" || !browseGroupKey) return baseFilteredTracks;
+    return baseFilteredTracks.filter((track) => {
+      if (browseMode === "artist") return (getPrimaryArtist(track) || UNKNOWN_ARTIST) === browseGroupKey;
+      if (browseMode === "album") return ((track.album || "").trim() || UNKNOWN_ALBUM) === browseGroupKey;
+      return getFolderLabel(track) === browseGroupKey;
+    });
+  }, [baseFilteredTracks, browseGroupKey, browseMode]);
+
   const displayTracks = useMemo(() => {
-    const filtered =
+    const managementTracks =
       groupBy !== "none" && selectedGroupKey
         ? baseFilteredTracks.filter((t) => {
             if (groupBy === "artist") {
@@ -1223,16 +1304,26 @@ export function Library({shared=false}:{shared?:boolean}) {
             return getQualityTier(t) === selectedGroupKey;
           })
         : baseFilteredTracks;
+    const filtered = manage ? managementTracks : browseFilteredTracks;
 
     const factor = sortDir === "asc" ? 1 : -1;
     return filtered.slice().sort((a, b) => {
       let cmp = 0;
-      if (sortField === "name") {
-        cmp = compareText(a.name, b.name);
+      if (!manage && browseMode === "initial") {
+        cmp = compareBrowseInitial(getTrackInitial(a.name), getTrackInitial(b.name));
+        if (cmp === 0) cmp = compareLibraryText(a.name, b.name);
+        if (cmp === 0) cmp = compareLibraryText(getArtistsText(a), getArtistsText(b));
+        if (cmp === 0) cmp = compareLibraryText(a.album, b.album);
+      } else if (sortField === "smart") {
+        cmp = compareLibraryText(getPrimaryArtist(a), getPrimaryArtist(b));
+        if (cmp === 0) cmp = compareLibraryText(a.album, b.album);
+        if (cmp === 0) cmp = compareLibraryText(a.name, b.name);
+      } else if (sortField === "name") {
+        cmp = compareLibraryText(a.name, b.name);
       } else if (sortField === "artist") {
-        cmp = compareText(getArtistsText(a), getArtistsText(b));
+        cmp = compareLibraryText(getArtistsText(a), getArtistsText(b));
       } else if (sortField === "album") {
-        cmp = compareText(a.album, b.album);
+        cmp = compareLibraryText(a.album, b.album);
       } else if (sortField === "year") {
         cmp = (a.year || 0) - (b.year || 0);
       } else if (sortField === "format") {
@@ -1247,11 +1338,49 @@ export function Library({shared=false}:{shared?:boolean}) {
         cmp = getAddedTimestamp(a.added) - getAddedTimestamp(b.added);
       }
       if (cmp !== 0) return cmp * factor;
-      const tieName = compareText(a.name, b.name);
+      const tieArtist = compareLibraryText(getPrimaryArtist(a), getPrimaryArtist(b));
+      if (tieArtist !== 0) return tieArtist;
+      const tieAlbum = compareLibraryText(a.album, b.album);
+      if (tieAlbum !== 0) return tieAlbum;
+      const tieName = compareLibraryText(a.name, b.name);
       if (tieName !== 0) return tieName;
       return compareText(a.id, b.id);
     });
-  }, [baseFilteredTracks, groupBy, selectedGroupKey, sortDir, sortField]);
+  }, [baseFilteredTracks, browseFilteredTracks, browseMode, groupBy, manage, selectedGroupKey, sortDir, sortField]);
+
+  useEffect(() => {
+    if (browseMode === "initial") {
+      if (browseGroupKey) setBrowseGroupKey("");
+      return;
+    }
+    if (browseGroupKey && !browseGroupBuckets.some((bucket) => bucket.key === browseGroupKey)) {
+      setBrowseGroupKey("");
+    }
+  }, [browseGroupBuckets, browseGroupKey, browseMode]);
+
+  const browseInitialBuckets = useMemo<GroupBucket[]>(() => {
+    if (browseMode !== "initial") return [];
+    const map = new Map<string, GroupBucket>();
+    for (let i = 0; i < displayTracks.length; i += 1) {
+      const track = displayTracks[i];
+      const key = getTrackInitial(track.name);
+      const current = map.get(key);
+      if (current) {
+        current.count += 1;
+        current.seconds += Math.max(0, track.seconds || 0);
+        current.size += Math.max(0, track.size || 0);
+      } else {
+        map.set(key, {
+          key,
+          label: key,
+          count: 1,
+          seconds: Math.max(0, track.seconds || 0),
+          size: Math.max(0, track.size || 0),
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => compareBrowseInitial(a.key, b.key));
+  }, [browseMode, displayTracks]);
 
   const filteredDuplicateGroups = useMemo<DuplicateGroup[]>(() => {
     if (viewMode !== "duplicates") return [];
@@ -1280,10 +1409,14 @@ export function Library({shared=false}:{shared?:boolean}) {
     artistFilter,
     formatFilter,
     groupBy,
+    matchFilter,
     missingFilters,
     pageSize,
     qualityFilter,
     search,
+    searchScope,
+    browseGroupKey,
+    browseMode,
     selectedGroupKey,
     sortDir,
     sortField,
@@ -1302,20 +1435,26 @@ export function Library({shared=false}:{shared?:boolean}) {
 
   const hasActiveFilters = Boolean(
     search.trim() ||
+      searchScope !== "all" ||
+      matchFilter !== "all" ||
       artistFilter ||
       albumFilter ||
       formatFilter ||
       qualityFilter ||
+      browseGroupKey ||
       selectedGroupKey ||
       missingFilters.length > 0
   );
 
   const resetFilters = useCallback(() => {
     setSearch("");
+    setSearchScope("all");
+    setMatchFilter("all");
     setArtistFilter("");
     setAlbumFilter("");
     setFormatFilter("");
     setQualityFilter("");
+    setBrowseGroupKey("");
     setSelectedGroupKey("");
     setMissingFilters([]);
   }, []);
@@ -1331,7 +1470,7 @@ export function Library({shared=false}:{shared?:boolean}) {
             field === "quality" ||
             field === "size" ||
             field === "year" ||
-            field === "seconds"
+          field === "seconds"
             ? "desc"
             : "asc"
         );
@@ -1378,13 +1517,46 @@ export function Library({shared=false}:{shared?:boolean}) {
       : "";
 
   const [audit,setAudit] = useState(false);
-  const [manage,setManage] = useState(false);
   const [tool,setTool] = useState("");
   const [info,setInfo] = useState<Track|null>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const [first,setFirst] = useState(0);
   const [visible,setVisible] = useState(18);
   const rowHeight = 64;
+  const browseNavBuckets = browseMode === "initial" ? browseInitialBuckets : browseGroupBuckets;
+  const browseNavLabel = browseMode === "initial"
+    ? "首字母"
+    : browseMode === "artist"
+      ? "歌手"
+      : browseMode === "album"
+        ? "专辑"
+        : "文件夹";
+  const selectBrowseMode = useCallback((next: BrowseMode) => {
+    setBrowseMode(next);
+    setBrowseGroupKey("");
+    setActiveInitial("");
+    setTool("");
+    if (next === "initial") {
+      setSortField("name");
+      setSortDir("asc");
+    } else if (next === "artist") {
+      setSortField("artist");
+      setSortDir("asc");
+    } else if (next === "album") {
+      setSortField("album");
+      setSortDir("asc");
+    } else {
+      setSortField("name");
+      setSortDir("asc");
+    }
+  }, []);
+  const jumpToInitial = useCallback((initial: string) => {
+    const index = displayTracks.findIndex((track) => getTrackInitial(track.name) === initial);
+    if (index >= 0) {
+      setActiveInitial(initial);
+      viewport.current?.scrollTo({ top: index * rowHeight, behavior: "smooth" });
+    }
+  }, [displayTracks]);
   useEffect(()=>{
     const el=viewport.current;
     if(!el)return;
@@ -1395,9 +1567,9 @@ export function Library({shared=false}:{shared?:boolean}) {
   useEffect(()=>{
     if(viewport.current) viewport.current.scrollTop=0;
     setFirst(0);
-  },[manage,search,artistFilter,albumFilter,formatFilter,qualityFilter,sortField,sortDir]);
+  },[manage,search,searchScope,matchFilter,artistFilter,albumFilter,formatFilter,qualityFilter,browseMode,browseGroupKey,sortField,sortDir]);
   const start=Math.min(first, Math.max(0,displayTracks.length-visible));
-  const filtered=Boolean(artistFilter||albumFilter||formatFilter||qualityFilter);
+  const filtered=Boolean(searchScope!=="all"||matchFilter!=="all"||artistFilter||albumFilter||formatFilter||qualityFilter);
   const leaveManagement=()=>{
     setManage(false);setViewMode("all");setGroupBy("none");setSelectedGroupKey("");setMissingFilters([]);
   };
@@ -1429,6 +1601,17 @@ export function Library({shared=false}:{shared?:boolean}) {
         <Flex className="library-actions" gap={2} align="center" wrap="wrap">
           {shared && <Button size="sm" variant="ghost" onClick={()=>void fetchLibrary()} isLoading={refreshing}>刷新</Button>}
           <Input flex="1" minW="145px" size="md" placeholder={shared?"搜索共享歌曲、歌手或专辑":"搜索本地歌曲、歌手或专辑"} aria-label={shared?"搜索共享曲库":"搜索本地音乐"} value={search} onChange={e=>setSearch(e.target.value)}/>
+          <Select size="sm" w="110px" aria-label="搜索范围" value={searchScope} onChange={e=>setSearchScope(e.target.value as SearchScope)}>
+            <option value="all">搜全部字段</option>
+            <option value="name">只搜曲名</option>
+            <option value="artist">只搜艺人</option>
+            <option value="album">只搜专辑</option>
+          </Select>
+          {!shared && <Select size="sm" w="118px" aria-label="网易云匹配状态" value={matchFilter} onChange={e=>setMatchFilter(e.target.value as MatchFilter)}>
+            <option value="all">全部版本</option>
+            <option value="matched">已匹配网易云</option>
+            <option value="unmatched">待匹配网易云</option>
+          </Select>}
           <Text fontSize="sm" color="var(--win-muted)">{displayTracks.length.toLocaleString()} 首</Text>
           {(shared?["筛选","排序"]:["筛选","排序","更多"]).map(name=><Button key={name} size="sm" variant="ghost" aria-expanded={tool===name} aria-label={name} onClick={()=>setTool(tool===name?"":name)}>{name==="更多"?"•••":name}{name==="筛选"&&filtered?" •":""}</Button>)}
         </Flex>
@@ -1493,10 +1676,22 @@ export function Library({shared=false}:{shared?:boolean}) {
               </option>
             ))}
           </Select>
+          {!shared && <Select
+            size="xs"
+            w="132px"
+            placeholder="全部版本"
+            value={matchFilter === "all" ? "" : matchFilter}
+            onChange={(e) => setMatchFilter((e.target.value || "all") as MatchFilter)}
+            borderRadius="md"
+          >
+            <option value="matched">已匹配网易云</option>
+            <option value="unmatched">待匹配网易云</option>
+          </Select>}
             <Button size="xs" variant="ghost" onClick={resetFilters}>重置</Button>
           </>}
           {tool==="排序" && <>
             <Select size="sm" w="150px" aria-label="排序依据" value={sortField} onChange={e=>setSortField(e.target.value as SortField)}>
+              {!shared&&<option value="smart">智能：艺人 / 专辑 / 曲名</option>}
               {!shared&&<option value="added">入库时间</option>}
               <option value="name">曲名</option>
               <option value="artist">艺人</option>
@@ -1527,28 +1722,112 @@ export function Library({shared=false}:{shared?:boolean}) {
             </Flex>}
           </>}
         </Flex>}
+        <Flex
+          className="library-browse-tabs"
+          role="tablist"
+          aria-label="本地库浏览方式"
+          gap={1.5}
+          px={1}
+          pb={2}
+          overflowX="auto"
+          flexShrink={0}
+        >
+          {([
+            ["initial", "首字母"],
+            ["artist", "歌手"],
+            ["album", "专辑"],
+            ...(!shared ? [["folder", "文件夹"]] : []),
+          ] as [BrowseMode, string][]).map(([mode, label]) => (
+            <Button
+              key={mode}
+              size="xs"
+              flexShrink={0}
+              role="tab"
+              aria-selected={browseMode === mode}
+              variant={browseMode === mode ? "solid" : "ghost"}
+              colorScheme={browseMode === mode ? "teal" : undefined}
+              onClick={() => selectBrowseMode(mode)}
+            >
+              {label}
+            </Button>
+          ))}
+          <Text fontSize="xs" color="var(--win-muted)" alignSelf="center" ml={1} whiteSpace="nowrap">
+            {browseMode === "initial" ? "按曲名首字母浏览" : `按${browseNavLabel}浏览`}
+          </Text>
+        </Flex>
         {libraryError && <Text role="alert">{libraryError}</Text>}
         {scanning && <Progress size="xs" isIndeterminate/>}
-        <div role="list" aria-label="本地曲目" className="soft-scroll library-scroll" ref={viewport}
-          onScroll={e=>setFirst(Math.max(0,Math.floor(e.currentTarget.scrollTop/rowHeight)-5))}>
-          {displayTracks.length===0 && <Text textAlign="center" py={12}>{loading?"正在读取曲库…":hasActiveFilters?"没有匹配的歌曲":shared?"共享曲库暂时没有歌曲":"曲库暂无歌曲，可从更多菜单扫描"}</Text>}
-          <div style={{height:displayTracks.length*rowHeight,position:"relative"}}>
-            {displayTracks.slice(start,start+visible).map((track,i)=>{
-              const tier=getQualityTier(track);
-              return <div className="library-track" role="listitem" key={track.id} aria-posinset={start+i+1} aria-setsize={displayTracks.length}
-                style={{top:(start+i)*rowHeight,height:rowHeight}} onContextMenu={shared?undefined:event=>{event.preventDefault();setInfo(track)}}>
-                <TrackCover key={track.id} id={track.id} name={track.name} hasCover={track.hasCover} boxSize="46px"/>
-                <button className="library-name" title={track.name} disabled={shared} onClick={()=>setInfo(track)}>
-                  <strong>{track.name}</strong><span>{getArtistsText(track)}{track.album ? " · "+track.album : ""}</span>
-                </button>
-                <span className="spec-hint" title={formatSpecLine(track)}>{QUALITY_META[tier].shortLabel}</span>
-                <span>{formatDuration(track.seconds)}</span>
-                {shared?<span aria-hidden="true"/>:<button title="文件详情与标签编辑" className="file-more" aria-label={"文件详情 "+track.name} onClick={()=>setInfo(track)}>•••</button>}
-                <LibraryAdd id={track.id} name={track.name} busy={playingId===track.id} add={()=>void handlePlay(track)}/>
-              </div>
-            })}
+        <Flex flex="1" minH="0" minW="0">
+          <Box
+            className="library-browse-index"
+            w={browseMode === "initial" ? "58px" : { base: "150px", md: "212px" }}
+            flexShrink={0}
+            borderRightWidth="1px"
+            borderColor="var(--win-line-soft)"
+            overflowY="auto"
+            px={1}
+            py={1}
+            aria-label={`${browseNavLabel}导航`}
+          >
+            <Text fontSize="10px" color="var(--win-muted)" textAlign="center" py={1}>
+              {browseNavLabel}
+            </Text>
+            <VStack spacing={0.5} align="stretch">
+              {browseNavBuckets.map((bucket) => {
+                const active = browseMode === "initial"
+                  ? activeInitial === bucket.key
+                  : browseGroupKey === bucket.key;
+                return (
+                  <Button
+                    key={bucket.key}
+                    size="xs"
+                    variant={active ? "solid" : "ghost"}
+                    colorScheme={active ? "teal" : undefined}
+                    justifyContent={browseMode === "initial" ? "center" : "space-between"}
+                    px={browseMode === "initial" ? 1 : 2}
+                    minH="28px"
+                    title={`${bucket.label} · ${bucket.count} 首`}
+                    aria-label={`${bucket.label}，${bucket.count} 首`}
+                    onClick={() => {
+                      if (browseMode === "initial") jumpToInitial(bucket.key);
+                      else setBrowseGroupKey(bucket.key);
+                    }}
+                  >
+                    <Text noOfLines={1} fontSize="xs">{bucket.label}</Text>
+                    {browseMode !== "initial" && <Text fontSize="10px" opacity={0.72} ml={1}>{bucket.count}</Text>}
+                  </Button>
+                );
+              })}
+            </VStack>
+          </Box>
+          <div role="list" aria-label="本地曲目" className="soft-scroll library-scroll" ref={viewport}
+            onScroll={e=>{
+              const next = Math.max(0,Math.floor(e.currentTarget.scrollTop/rowHeight)-5);
+              setFirst(next);
+              if (browseMode === "initial") {
+                const current = displayTracks[Math.min(displayTracks.length - 1, Math.floor(e.currentTarget.scrollTop / rowHeight))];
+                if (current) setActiveInitial(getTrackInitial(current.name));
+              }
+            }}>
+            {displayTracks.length===0 && <Text textAlign="center" py={12}>{loading?"正在读取曲库…":hasActiveFilters?"没有匹配的歌曲":shared?"共享曲库暂时没有歌曲":"曲库暂无歌曲，可从更多菜单扫描"}</Text>}
+            <div style={{height:displayTracks.length*rowHeight,position:"relative"}}>
+              {displayTracks.slice(start,start+visible).map((track,i)=>{
+                const tier=getQualityTier(track);
+                return <div className="library-track" role="listitem" key={track.id} aria-posinset={start+i+1} aria-setsize={displayTracks.length}
+                  style={{top:(start+i)*rowHeight,height:rowHeight}} onContextMenu={shared?undefined:event=>{event.preventDefault();setInfo(track)}}>
+                  <TrackCover key={track.id} id={track.id} name={track.name} hasCover={track.hasCover} boxSize="46px"/>
+                  <button className="library-name" title={track.name} disabled={shared} onClick={()=>setInfo(track)}>
+                    <strong>{track.name}</strong><span>{getArtistsText(track)}{track.album ? " · "+track.album : ""}</span>
+                  </button>
+                  <span className="spec-hint" title={formatSpecLine(track)}>{QUALITY_META[tier].shortLabel}</span>
+                  <span>{formatDuration(track.seconds)}</span>
+                  {shared?<span aria-hidden="true"/>:<button title="文件详情与标签编辑" className="file-more" aria-label={"文件详情 "+track.name} onClick={()=>setInfo(track)}>•••</button>}
+                  <LibraryAdd id={track.id} name={track.name} busy={playingId===track.id} add={()=>void handlePlay(track)}/>
+                </div>
+              })}
+            </div>
           </div>
-        </div>
+        </Flex>
         </div>
         <Modal isOpen={!!info} onClose={()=>setInfo(null)} isCentered scrollBehavior="inside">
           <ModalOverlay zIndex={1550}/><ModalContent containerProps={{zIndex:1551}} className="party-subwindow"><ModalHeader>文件详情</ModalHeader><ModalCloseButton/>
@@ -1783,6 +2062,7 @@ export function Library({shared=false}:{shared?:boolean}) {
               onChange={(e) => setSortField(e.target.value as SortField)}
               borderRadius="md"
             >
+              <option value="smart">排序：智能（艺人 / 专辑 / 曲名）</option>
               <option value="added">排序：入库时间</option>
               <option value="name">排序：曲名</option>
               <option value="artist">排序：艺人</option>
@@ -1866,6 +2146,18 @@ export function Library({shared=false}:{shared?:boolean}) {
               </option>
             ))}
           </Select>
+
+          {!shared && <Select
+            size="xs"
+            w="132px"
+            placeholder="全部版本"
+            value={matchFilter === "all" ? "" : matchFilter}
+            onChange={(e) => setMatchFilter((e.target.value || "all") as MatchFilter)}
+            borderRadius="md"
+          >
+            <option value="matched">已匹配网易云</option>
+            <option value="unmatched">待匹配网易云</option>
+          </Select>}
 
           {hasActiveFilters && (
             <Button size="xs" variant="ghost" colorScheme="teal" onClick={resetFilters}>

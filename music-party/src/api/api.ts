@@ -187,9 +187,10 @@ export async function getMyPlaylist(apiName: string): Promise<Playlist[]> {
 export async function getMusicsByPlaylist(
   id: string,
   page: number,
-  apiName: string
+  apiName: string,
+  signal?: AbortSignal
 ): Promise<Music[]> {
-  const resp = await fetch(`/api/${apiName}/playlistmusics/${id}?page=${page}`);
+  const resp = await fetch(`/api/${apiName}/playlistmusics/${id}?page=${page}`, { signal });
   const result = await resp.json().catch(() => null);
   if (!resp.ok) {
     const message = result && typeof result.message === 'string'

@@ -76,6 +76,7 @@ export function DockPopover({ cover, state, trigger, title, children, placement 
           className="room-dock-popover"
           data-centered={centered}
           data-dock-persistent={persistent || undefined}
+          data-open={state.isOpen}
           w={width}
           maxW="calc(100vw - 24px)"
           aria-hidden={!state.isOpen || undefined}

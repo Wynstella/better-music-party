@@ -25,6 +25,7 @@ public sealed partial class LibraryIndex : IDisposable
         double Seconds)
     {
         public string? CloudId { get; init; }
+        public string Folder { get; init; } = "根目录";
         [System.Text.Json.Serialization.JsonIgnore] public Supplement? Extra { get; init; }
     }
 
@@ -757,6 +758,7 @@ public sealed partial class LibraryIndex : IDisposable
                 entry.HasLyrics,
                 entry.Seconds);
 
+            track = track with { Folder = FolderLabel(entry.RelativePath) };
             track = WithSupplement(track,entry);
             tracks.Add(track);
             relativePathsById[id] = entry.RelativePath;
@@ -784,6 +786,13 @@ public sealed partial class LibraryIndex : IDisposable
             tracksByMatchKey[pair.Key] = pair.Value.ToArray();
 
         return new LibrarySnapshot(tracks.ToArray(), relativePathsById, tracksByMatchKey);
+    }
+
+    private static string FolderLabel(string relativePath)
+    {
+        var normalized = NormalizeRelativePath(relativePath);
+        var separator = normalized.LastIndexOf('/');
+        return separator <= 0 ? "根目录" : normalized[..separator];
     }
 
     private string? ResolveRelativeSafe(string relativePath)

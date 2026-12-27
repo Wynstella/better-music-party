@@ -889,6 +889,11 @@ html[data-theme] :is(.record-window,.room-dock-popover[data-centered=true]) .qui
 .library-actions button[aria-expanded=true],.library-track:hover,.library-track:focus-within {background:var(--win-tint)}
 .library-tools {padding:4px 4px 12px}
 .library-tools .chakra-select__wrapper {flex:1;min-width:112px}
+.library-browse-tabs {border-bottom:1px solid var(--win-line-soft);scrollbar-width:none}
+.library-browse-tabs::-webkit-scrollbar {display:none}
+.library-browse-index {background:rgb(var(--paper)/.16);scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--win-ink) 18%,transparent) transparent}
+.library-browse-index .chakra-button {min-width:0;overflow:hidden}
+.library-browse-index .chakra-button > p {overflow:hidden;text-overflow:ellipsis}
 .library-scroll {flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;overflow-anchor:none}
 .library-track {
   position:absolute;inset-inline:0;display:grid;grid-template-columns:46px minmax(0,1fr) 58px 46px 32px 72px;
@@ -905,6 +910,7 @@ html[data-theme] :is(.record-window,.room-dock-popover[data-centered=true]) .qui
 @media(max-width:700px) {
  .library-track {grid-template-columns:40px minmax(0,1fr) 36px 42px 48px;gap:6px}
  .library-track .spec-hint,.queue-eta {display:none}
+ .library-browse-index {width:136px}
  .queue-tools {width:auto;flex-direction:column}
  .record-window .track-section:has(.pick-many)>div:first-child:has(input) {flex-wrap:wrap}
 }
