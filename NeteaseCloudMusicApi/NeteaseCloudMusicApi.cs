@@ -14,6 +14,7 @@ namespace MusicParty.MusicApi.NeteaseCloudMusic;
 
 public partial class NeteaseCloudMusicApi : IMusicApi
 {
+    private const string PrivateRadarPlaylistId = "3136952023";
     private readonly HttpClient _http = new HttpClient(new HttpClientHandler() { UseCookies = false });
     private readonly HttpClient _visitorHttp = new(new HttpClientHandler() { UseCookies = false });
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _visitorGates = new();
@@ -85,6 +86,7 @@ public partial class NeteaseCloudMusicApi : IMusicApi
         var data = JsonNode.Parse(responseText)?["data"];
         var url = data?["url"]?.GetValue<string>();
         var type = data?["type"]?.GetValue<string>()?.ToLowerInvariant();
+        if(type!="flac" || string.IsNullOrEmpty(url) || data?["level"]?.ToString()!="lossless") throw new Denied();
         var extension = type switch { "flac" => ".flac", "mp3" => ".mp3", "m4a" => ".m4a", "ogg" => ".ogg", "wav" => ".wav", "ncm" => ".ncm", _ => "" };
         if (string.IsNullOrWhiteSpace(url) || extension.Length == 0)
             throw new InvalidOperationException("The owner's account cannot download this song in the requested quality.");
@@ -103,7 +105,7 @@ public partial class NeteaseCloudMusicApi : IMusicApi
         await using var source = await response.Content.ReadAsStreamAsync(cancellationToken);
         await using var destination = File.Create(path);
         await source.CopyToAsync(destination, cancellationToken);
-        if (destination.Length < 1024) throw new InvalidOperationException("Downloaded audio is empty or incomplete.");
+        if (destination.Length < 1024 || (data?["size"]?.GetValue<long>() is long expected && expected>0 && destination.Length!=expected)) throw new InvalidOperationException("Downloaded audio is empty or incomplete.");
         return path;
     }
 
@@ -433,6 +435,7 @@ public partial class NeteaseCloudMusicApi : IMusicApi
     }
 
     public record DailyRecommendations(string Date, SearchSong[] Songs);
+    public record PrivateRadarRecommendations(string Name, SearchSong[] Songs);
 
     public async Task<DailyRecommendations> GetDailyRecommendationsForVisitorAsync(string cookie,
         CancellationToken cancellationToken = default)
@@ -444,6 +447,36 @@ public partial class NeteaseCloudMusicApi : IMusicApi
             ?? throw new InvalidOperationException("Daily recommendations unavailable.");
         return new DailyRecommendations(DateTime.UtcNow.AddHours(8).ToString("yyyy-MM-dd"),
             songs.Where(song => song?["id"] is not null).Select(song => ReadSong(song!)).ToArray());
+    }
+
+    public async Task<PrivateRadarRecommendations> GetPrivateRadarForVisitorAsync(string cookie,
+        CancellationToken cancellationToken = default)
+    {
+        await VisitorAccount(cookie, cancellationToken);
+        var root = await VisitorRequest("playlist/detail",
+            new { id = PrivateRadarPlaylistId, n = 1000, limit = 1000, cookie, timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() },
+            cancellationToken);
+        var playlist = root["playlist"] ?? throw new InvalidOperationException("Private radar unavailable.");
+        var name = playlist["name"]?.GetValue<string>() ?? "私人雷达";
+        var tracks = playlist["tracks"]?.AsArray()
+            .Where(song => song?["id"] is not null)
+            .Select(song => ReadSong(song!)).ToArray() ?? Array.Empty<SearchSong>();
+        if (tracks.Length > 0)
+            return new PrivateRadarRecommendations("私人雷达", tracks);
+
+        var ids = playlist["trackIds"]?.AsArray()
+            .Where(track => track?["id"] is not null)
+            .Select(track => track!["id"]!.ToString())
+            .Distinct().Take(1000).ToArray() ?? Array.Empty<string>();
+        if (ids.Length == 0)
+            return new PrivateRadarRecommendations(name, Array.Empty<SearchSong>());
+        var details = await VisitorRequest("song/detail",
+            new { cookie, ids = string.Join(",", ids), timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() },
+            cancellationToken);
+        var songs = details["songs"]?.AsArray()
+            .Where(song => song?["id"] is not null)
+            .Select(song => ReadSong(song!)).ToArray() ?? Array.Empty<SearchSong>();
+        return new PrivateRadarRecommendations("私人雷达", songs);
     }
 
     public async Task<bool> AlbumSubscription(string cookie, string id, bool subscribe, CancellationToken ct)

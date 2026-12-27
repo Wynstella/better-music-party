@@ -19,11 +19,14 @@ export function useWindowMotion(from: Target, to: Target): MotionProps {
   };
 }
 
+// The Web Animations timeline owns both transform and opacity, including
+// interrupted exits. Do not start a second, constant-opacity Framer tween.
+const panelMotion:MotionProps={initial:false,animate:{opacity:1,transition:{duration:0}},exit:{opacity:1,transition:{duration:0}}};
 export function ModalContent({ origin, coverOrigin, ...props }: ModalContentProps & { origin?: TriggerOrigin;coverOrigin?:CatalogOrigin }) {
   const { isOpen } = useModalContext();
   const [present,remove] = usePresence();
   const ref = useTriggerReveal(isOpen && present, origin, remove ?? undefined,coverOrigin);
-  const motion = useWindowMotion({ opacity: 1 }, { opacity: 1 });
+  const motion = panelMotion;
   return <ChakraModalContent ref={ref} containerProps={{zIndex:1551}} {...props} motionProps={motion} />;
 }
 

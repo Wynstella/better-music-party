@@ -6,7 +6,7 @@ internal sealed partial class LauncherForm
     private static string PreviousRoot => Path.Combine(AppContext.BaseDirectory, "previous");
     private static string Selection => Path.Combine(AppContext.BaseDirectory, "use-previous.flag");
     private static bool PreviousSelected => File.Exists(Selection);
-    private static string ActiveLabel => PreviousSelected ? "Beta 2.7" : "Beta 3.0";
+    private static string ActiveLabel => PreviousSelected ? "Beta 3.0" : "Beta 3.1";
     private void RefreshVersion()
     {
         Text = $"Better Music Party · 更好的一起听 · {ActiveLabel}";
@@ -19,9 +19,9 @@ internal sealed partial class LauncherForm
     private void ShowVersions()
     {
         var previous = PreviousSelected;
-        var action = previous ? "切回 Beta 3.0" : "回退到 Beta 2.7";
+        var action = previous ? "切回 Beta 3.1" : "回退到 Beta 3.0";
         var ready = !_starting && !_services.Any(p=>!p.HasExited);
-        var message = $"当前版本  {ActiveLabel}\n\nBeta 3.0   系统媒体与设备联动\n包含 2.5 的同步与延迟校准、2.6 的本地录音比对，以及 2.7 的任务栏播放器、媒体键和 DC04U 音量联动。\n\nBeta 2.7   上一版房间服务和网页\n切换保留账号与统计文件。两版共享播放快照。\n\n";
+        var message = $"当前版本  {ActiveLabel}\n\nBeta 3.1   红心自动同步、无损入库和歌词备份还原。\n\nBeta 3.0   上一版房间服务和网页\n切换保留账号与统计文件。两版共享播放快照。\n\n";
         if (!ready)
         {
             MessageBox.Show(this,message+"请先停止房间，再打开此窗口切换版本。","版本与更新记录");

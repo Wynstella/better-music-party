@@ -1,0 +1,12 @@
+[package]
+name="mp-tauri-bench"
+version="0.1.0"
+edition="2021"
+[build-dependencies]
+tauri-build="2"
+[dependencies]
+tauri={version="2",default-features=false,features=["wry","custom-protocol"]}
+[profile.release]
+opt-level=2
+strip=true
+

@@ -39,8 +39,9 @@ export function moveCover(origin:CatalogOrigin|undefined, hero:HTMLElement|null,
   if(nestedReturn)origin.source.setAttribute('data-cover-return','');
   const frame=(r:DOMRectReadOnly)=>({
     transform:`translate3d(${r.left-large.left}px,${r.top-large.top}px,0) scale(${r.width/large.width},${r.height/large.height})`,
-    borderRadius:Math.min(14,9*large.width/r.width)+'px'
+
   });
+  node.style.borderRadius='14px';
   const anim=node.animate([frame(start),frame(end)],{duration:back?200:290,easing:'cubic-bezier(.22,.72,.23,1)',fill:'both'});
   const stop=()=>{
     if(active?.node!==node)return;

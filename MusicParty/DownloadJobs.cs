@@ -27,9 +27,9 @@ public sealed class DownloadJobs : BackgroundService
     }
 
     public DownloadJobs(DownloadLibrary library, UserManager users,IHubContext<MusicHub> hub,
-        IEnumerable<IMusicApi> apis,IConfiguration config)
+        IEnumerable<IMusicApi> apis,IConfiguration config,PersonalFiles? files=null)
     {
-        _library=library; _users=users; _hub=hub; _provider=apis.OfType<NeteaseCloudMusicApi>().FirstOrDefault(); _config=config;
+        _files=files;_library=library; _users=users; _hub=hub; _provider=apis.OfType<NeteaseCloudMusicApi>().FirstOrDefault(); _config=config;
         _jobsPath=Path.Combine(StateFiles.Root(config),"download-jobs.json");
         if (!File.Exists(_jobsPath)) return;
         try
@@ -131,49 +131,11 @@ public sealed class DownloadJobs : BackgroundService
             }
     }
     private sealed class JobFailure : Exception { public JobFailure(string message):base(message){} }
+    private readonly PersonalFiles? _files;
     private async Task ConvertTrack(string owner,Music song,CancellationToken ct)
     {
-        var destination=_config["MusicDownloadPath"] ?? @"E:\Music";
-        var tool=ResolveMusicFlowPath(_config["MusicFlowPath"]) ?? throw new JobFailure("找不到 MusicFlow");
-        var folder=Path.Combine(Path.GetTempPath(),"MusicParty-download-"+Guid.NewGuid().ToString("N"));
-        await _library.DownloadGate.WaitAsync(ct);
-        try
-        {
-            var source=await _provider!.DownloadAuthorizedSongAsync(song.Id,folder,ct,song);
-            await Update(owner,new(song.Id,song.Name,"转换整理中"));
-            var info=new System.Diagnostics.ProcessStartInfo(tool){UseShellExecute=false,CreateNoWindow=true};
-            info.ArgumentList.Add("--process"); info.ArgumentList.Add(folder); info.ArgumentList.Add(destination);
-            using var process=System.Diagnostics.Process.Start(info) ?? throw new JobFailure("无法启动 MusicFlow");
-            using var limit=CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(TimeSpan.FromMinutes(10));
-            try { await process.WaitForExitAsync(limit.Token); }
-            catch(OperationCanceledException) { if(!process.HasExited) process.Kill(true); throw; }
-            using var report=System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(destination,"_musicflow-report.json"),ct));
-            if(process.ExitCode!=0 || !report.RootElement.GetProperty("records").EnumerateArray().Any(row =>
-                row.GetProperty("status").GetString()=="success" &&
-                string.Equals(row.GetProperty("source").GetString(),source,StringComparison.OrdinalIgnoreCase) &&
-                File.Exists(row.GetProperty("target").GetString()))) throw new JobFailure("MusicFlow 未确认保存，请检查日志");
-        }
-        finally
-        {
-            _library.DownloadGate.Release();
-            try { if(Directory.Exists(folder)) Directory.Delete(folder,true); } catch(IOException) { }
-        }
+        if(_files==null)throw new JobFailure("曲库未就绪");
+        try{await _files.Save(_provider!,song,ct);}
+        catch(NeteaseCloudMusicApi.Denied){throw new JobFailure("没有可用的无损 FLAC，未降档");}
     }
-    private static string? ResolveMusicFlowPath(string? configuredPath)
-    {
-        if (!string.IsNullOrWhiteSpace(configuredPath) && System.IO.File.Exists(configuredPath)) return configuredPath;
-        for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
-        {
-            var candidates = new[]
-            {
-                Path.Combine(directory.FullName, "MusicFlow", "MusicFlow.exe"),
-                Path.Combine(directory.FullName, "音乐整理器", "publish", "MusicFlow.exe")
-            };
-            var match = candidates.FirstOrDefault(System.IO.File.Exists);
-            if (match is not null) return match;
-        }
-        return null;
-    }
-
 }

@@ -1,0 +1,33 @@
+<!doctype html><meta charset=utf-8><title>MP mini workload</title>
+<style>body{margin:0;overflow:hidden;background:#152536}canvas{width:100vw;height:100vh;display:block}</style>
+<canvas width="960" height="600"></canvas>
+<script>
+const g=document.querySelector("canvas").getContext("2d",{alpha:false});
+const box=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
+const label=(x,y,v,h,active=true)=>{g.fillStyle=active?'#edf6ff':'#94afc4';g.font=h+'px Segoe UI';g.textBaseline='top';g.fillText(v,x,y)};
+function draw(t){
+ box(0,0,960,600,'#152536');box(52,93,320,320,'#3e9498');
+ for(let i=0;i<42;i++){
+   let h=Math.round(48+100*Math.abs(Math.sin(i*.134+t*.0008)));
+   box(66+i*7,260-h/2,4,h,'#a4ebcf');
+ }
+ label(52,435,'Twilight / Study 01',26);label(53,478,'MP    •    LOCAL  FLAC',15,false);
+ for(let i=0;i<7;i++)label(428,110+i*52-(t%1000)*.052,'The city lights    /    0'+(i+1+Math.floor(t/1000)),i===3?29:21,i===3);
+ box(52,532,856,6,'#315268');box(52,532,Math.floor(t/12000*856),6,'#a4ebcf');
+ const s=t%2000,p=Math.min(1,s/350,(2000-s)/350),x=Math.round(965-477*p*p*(3-2*p));
+ if(x<960){box(x,54,420,462,'#26435b'); label(x+24,80,'Up next',26);
+ for(let i=0;i<8;i++){box(x+24,137+i*43,29,29,'#3e9498');label(x+70,140+i*43,'Studio take    /    0'+(i+1),17);}}
+}
+let start=0,next=0,frames=[];
+function loop(now){
+ if(!start)start=now;
+ let t=now-start;
+ if(t+.3>=next){
+  draw(t);frames.push(t);next=(Math.floor((t+.3)*60/1000)+1)*1000/60;
+  if(frames.length===2)fetch('/ready');
+ }
+ if(t<8000)requestAnimationFrame(loop);
+ else fetch('/frames',{method:'POST',body:JSON.stringify(frames)}).then(()=>document.title='MP:hide');
+}
+requestAnimationFrame(loop);
+</script>

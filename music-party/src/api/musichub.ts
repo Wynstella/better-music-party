@@ -332,7 +332,7 @@ export type PreparedPlayback = {
 };
 export interface PlayedSong { playbackId: string; music: MusicMetadata; serviceName: string; enqueuerName: string; playedAt: string; }
 export interface PlaybackHistoryState { revision: number; entries: PlayedSong[]; }
-export type RoomMember = { id: string; name: string; listeningSeconds?: number };
+export type RoomMember = { id: string; name: string; listeningSeconds?: number; sessionIds?: string[] };
 
 export interface RoomEvent {
   reactions?:number;

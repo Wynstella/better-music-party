@@ -1,0 +1,6 @@
+dotnet/bin/
+dotnet/obj/
+tauri/gen/
+tauri/target/
+__pycache__/
+

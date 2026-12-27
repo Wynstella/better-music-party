@@ -3,12 +3,13 @@ import { ModalContent, WindowOverlay } from './windowmotion';
 import { flushSync } from 'react-dom';
 import { catalogOrigin,moveCover,stopCover } from './catalogmotion';
 import { AddIcon, ArrowBackIcon, CheckIcon, SearchIcon } from '@chakra-ui/icons';
-import { Box, Button, Flex, Heading, Image, Input, InputGroup, InputLeftElement, Modal, ModalBody, ModalCloseButton, ModalHeader, SimpleGrid, Skeleton, Stack, TabPanel, TabPanels, Tabs, Text, useToast } from '@chakra-ui/react';
+import { Accordion, Box, Button, Flex, Heading, Image, Input, InputGroup, InputLeftElement, Modal, ModalBody, ModalCloseButton, ModalHeader, SimpleGrid, Skeleton, Stack, TabPanel, TabPanels, Tabs, Text, useToast } from '@chakra-ui/react';
 import { RefObject, useCallback, useEffect, useRef, useState } from 'react';
-import { AlbumDetail, AlbumSummary, ArtistDetail, getAlbumSubscription, getNeteaseAlbum, getNeteaseArtist, getNeteaseArtistAlbums, NeteaseLoginRequiredError, SearchSong, subscribeAlbum } from '../api/api';
+import { AlbumDetail, AlbumSummary, ArtistDetail, getAlbumSubscription, getMusicsByPlaylist, getNeteaseAlbum, getNeteaseArtist, getNeteaseArtistAlbums, getNeteaseDailyRecommendations, getNeteasePrivateRadar, Music, NeteaseLoginRequiredError, SearchSong, subscribeAlbum } from '../api/api';
 import { QueueOrderError } from '../api/musichub';
 import { ArtistLinks, CatalogTarget, OpenCatalog, SongRows } from './songrows';
 import { ArtistFollow } from './artistfollow';
+import { HistoryPlaylist } from './historyplaylist';
 import { MovingTabList } from './movingtablist';
 
 function Failure({ message, retry }: { message: string; retry: () => void }) {
@@ -22,6 +23,7 @@ function Description({ text }: { text: string }) {
     {text.length > 55 && <Button size="xs" variant="link" colorScheme="teal" mt={2} onClick={() => setExpanded(value => !value)}>{expanded ? '收起简介' : '展开简介'}</Button>}</Box>;
 }
 const date = (time: number) => time > 0 ? new Date(time).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }) : '发行时间未知';
+const toSearchSong = (music: Music): SearchSong => ({ ...music, album: music.album ?? '', duration: music.durationMs ?? 0 });
 
 function SongSection({ songs, albumArtists, label, enqueue, onOpen, showFavorites }: {
   songs: SearchSong[]; albumArtists?:string; label: string; enqueue: (id: string) => Promise<void>; onOpen: OpenCatalog; showFavorites?: boolean;
@@ -236,26 +238,60 @@ function MoreRecords({album,onOpen,enqueue}:{album:AlbumDetail;onOpen:OpenCatalo
 
 function CatalogPage({ target, active, enqueue, onOpen, authenticated, onLogin }: {
 
-  target: CatalogTarget; active: boolean; enqueue: (id: string) => Promise<void>; onOpen: OpenCatalog; authenticated: boolean; onLogin: () => void;
+  target: CatalogTarget; active: boolean; enqueue: (id: string, apiName?: string) => Promise<void>; onOpen: OpenCatalog; authenticated: boolean; onLogin: () => void;
 }) {
   const [artist, setArtist] = useState<ArtistDetail>();
   const [album, setAlbum] = useState<AlbumDetail>();
+  const [playlistSongs, setPlaylistSongs] = useState<SearchSong[]>([]);
+  const [playlistPage, setPlaylistPage] = useState(1);
+  const [playlistMore, setPlaylistMore] = useState(false);
+  const [playlistLoadingMore, setPlaylistLoadingMore] = useState(false);
+  const [playlistLoadError, setPlaylistLoadError] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [tab, setTab] = useState(0);
   const scrollRoot = useRef<HTMLDivElement>(null);
+  const playlistApi = target.apiName ?? 'NeteaseCloudMusic';
+  const isCustomPlaylist = target.kind === 'playlist' && target.playlistType === 'custom';
+  const enqueueForTarget = (id: string) => enqueue(id, target.kind === 'playlist' ? target.apiName : undefined);
   useEffect(() => {
     const controller = new AbortController(); setLoading(true); setError('');
+    setPlaylistSongs([]); setPlaylistPage(1); setPlaylistMore(false); setPlaylistLoadError('');
     const fetchDetail = async () => {
       try {
         if (target.kind === 'artist') { const result = await getNeteaseArtist(target.id, controller.signal); if (!controller.signal.aborted) setArtist(result); }
-        else { const result = await getNeteaseAlbum(target.id, controller.signal); if (!controller.signal.aborted) setAlbum(result); }
+        else if (target.kind === 'album') { const result = await getNeteaseAlbum(target.id, controller.signal); if (!controller.signal.aborted) setAlbum(result); }
+        else if (target.playlistType === 'daily' || target.playlistType === 'radar') {
+          const result = target.playlistType === 'daily'
+            ? (await getNeteaseDailyRecommendations(controller.signal)).songs
+            : (await getNeteasePrivateRadar(controller.signal)).songs;
+          if (!controller.signal.aborted) setPlaylistSongs(result);
+        } else {
+          const result = await getMusicsByPlaylist(target.id, 1, playlistApi);
+          if (!controller.signal.aborted) {
+            setPlaylistSongs(result.map(toSearchSong));
+            setPlaylistPage(2);
+            setPlaylistMore(result.length === 10);
+          }
+        }
       } catch (e) { if (!controller.signal.aborted) setError(e instanceof Error ? e.message : '信息加载失败。'); }
       finally { if (!controller.signal.aborted) setLoading(false); }
     };
     void fetchDetail(); return () => controller.abort();
-  }, [target.id, target.kind, attempt]);
+  }, [playlistApi, target.id, target.kind, target.playlistType, attempt]);
+  const loadMorePlaylist = useCallback(async () => {
+    if (!isCustomPlaylist || !playlistMore || playlistLoadingMore) return;
+    setPlaylistLoadingMore(true); setPlaylistLoadError('');
+    try {
+      const result = await getMusicsByPlaylist(target.id, playlistPage, playlistApi);
+      setPlaylistSongs(current => [...current, ...result.map(toSearchSong)]);
+      setPlaylistPage(current => current + 1);
+      setPlaylistMore(result.length === 10);
+    } catch (e) {
+      setPlaylistLoadError(e instanceof Error ? e.message : '更多歌曲加载失败。');
+    } finally { setPlaylistLoadingMore(false); }
+  }, [isCustomPlaylist, playlistApi, playlistLoadingMore, playlistMore, playlistPage, target.id]);
   const detail = artist ?? album?.album;
   const preview=target.origin?.image;
   return <Box ref={scrollRoot} hidden={!active} flex="1" minH={0} minW={0} overflowY="auto" data-kind={target.kind} className="soft-scroll catalog-page" p={{ base: 4, md: 7 }}>
@@ -264,13 +300,15 @@ function CatalogPage({ target, active, enqueue, onOpen, authenticated, onLogin }
       <Flex className="catalog-hero" gap={{ base: 4, md: 6 }} align="center">
         <div className="sleeve"><Box className="catalog-hero-art" boxSize={{ base: '90px', md: '152px' }} flexShrink={0} borderRadius={target.kind === 'artist' ? '50%' : '18px'} overflow="hidden" boxShadow="0 10px 26px #244d4720">
           {preview && (!detail || detail.coverUrl) && <div className="cover-underlay" style={{backgroundImage:'url('+JSON.stringify(preview)+')'}}/>}
-          <Image className="cover-in" src={detail?.coverUrl || (!detail && target.kind==='album'?preview:undefined)} alt="" w="full" h="full" objectFit="cover"
+          <Image className="cover-in" src={detail?.coverUrl || (!detail && target.kind !== 'artist' ? preview : undefined)} alt="" w="full" h="full" objectFit="cover"
             fallback={<Box className="cover-loading" h="full" opacity={preview?.length ? .45 : 1} />} />
         </Box></div>
         <Box minW={0}>
 
           <Heading as="h2" fontSize={{ base: '22px', md: '32px' }} mt={2} overflowWrap="anywhere">{detail?.name ?? target.name}</Heading>
-          {artist ? <Flex gap={3} align="center" wrap="wrap" mt={3}>
+          {target.kind === 'playlist' ? <Text fontSize="xs" color="gray.500" mt={3}>
+            {target.playlistType === 'daily' ? '每日更新' : target.playlistType === 'radar' ? '根据你的听歌偏好' : '我的歌单'}{playlistSongs.length ? ` · ${playlistSongs.length} 首歌曲` : ''}
+          </Text> : artist ? <Flex gap={3} align="center" wrap="wrap" mt={3}>
             <Text fontSize="xs" color="gray.500">{artist.songCount} 首歌曲 · {artist.albumCount} 张专辑</Text>
             <ArtistFollow id={artist.id} name={artist.name} authenticated={authenticated} onLogin={onLogin} />
           </Flex> : album && <>
@@ -282,7 +320,13 @@ function CatalogPage({ target, active, enqueue, onOpen, authenticated, onLogin }
         </Box>
       </Flex>
     </>}
-    {loading ? <Loading /> : error ? <Failure message={error} retry={() => setAttempt(value => value + 1)} /> : detail && <>
+    {loading ? <Loading /> : error ? <Failure message={error} retry={() => setAttempt(value => value + 1)} /> : target.kind === 'playlist' ? <Box mt={6}>
+      <SongSection songs={playlistSongs} label={target.playlistType === 'daily' ? '今日推荐' : target.playlistType === 'radar' ? '私人雷达' : '歌单歌曲'} enqueue={enqueueForTarget} onOpen={onOpen} showFavorites />
+      {isCustomPlaylist && playlistLoadError && <Failure message={playlistLoadError} retry={() => void loadMorePlaylist()} />}
+      {isCustomPlaylist && playlistMore && !playlistLoadError && <Button w="full" mt={4} size="sm" variant="ghost" isLoading={playlistLoadingMore} onClick={() => void loadMorePlaylist()}>加载更多歌曲</Button>}
+      {isCustomPlaylist && !playlistMore && playlistSongs.length > 0 && <Text fontSize="xs" color="gray.500" textAlign="center" py={5}>已加载全部歌曲</Text>}
+      {target.playlistType === 'daily' && <Accordion allowToggle mt={5}><HistoryPlaylist enqueue={id => enqueue(id, 'NeteaseCloudMusic')} onOpen={onOpen} onLogin={onLogin} /></Accordion>}
+    </Box> : detail && <>
 
       {artist ? <Tabs index={tab} onChange={setTab} colorScheme="teal" variant="soft-rounded" isLazy lazyBehavior="keepMounted" mt={6}>
         <MovingTabList underline labels={['热门歌曲', '最近专辑']} />
@@ -297,7 +341,7 @@ function CatalogPage({ target, active, enqueue, onOpen, authenticated, onLogin }
 }
 
 export function CatalogBrowser({ target, onClose, enqueue, authenticated, onLogin }: {
-  target?: CatalogTarget; onClose: () => void; enqueue: (id: string) => Promise<void>; authenticated: boolean; onLogin: () => void;
+  target?: CatalogTarget; onClose: () => void; enqueue: (id: string, apiName?: string) => Promise<void>; authenticated: boolean; onLogin: () => void;
 }) {
   const [history, setHistory] = useState<CatalogTarget[]>([]);
   const [direction, setDirection] = useState<'forward' | 'back' | 'art'>();
@@ -312,7 +356,7 @@ export function CatalogBrowser({ target, onClose, enqueue, authenticated, onLogi
   const current = pages[pages.length - 1];
   const open: OpenCatalog = next => {
     if (current?.id === next.id && current.kind === next.kind) return;
-    const shared=next.kind==='album' && next.origin?.source instanceof HTMLImageElement;
+    const shared=(next.kind==='album' || next.kind==='playlist') && next.origin?.source instanceof HTMLImageElement;
     flushSync(()=>{setDirection(shared?'art':'forward');setHistory(items=>[...items,next])});
     if(shared) moveCover(next.origin,body.current?.querySelector<HTMLElement>('.catalog-page:not([hidden]) .catalog-hero-art')??null);
     else stopCover();
@@ -320,7 +364,7 @@ export function CatalogBrowser({ target, onClose, enqueue, authenticated, onLogi
   const back = () => {
     const origin = current?.origin;
 
-    const shared=current.kind==='album' && origin?.source instanceof HTMLImageElement;
+    const shared=(current.kind==='album' || current.kind==='playlist') && origin?.source instanceof HTMLImageElement;
     if(shared)moveCover(origin,body.current?.querySelector<HTMLElement>('.catalog-page:not([hidden]) .catalog-hero-art')??null,true);
     else stopCover();
     flushSync(() => { setDirection(shared?'art':'back'); setHistory(items => items.slice(0, -1)); });
@@ -329,13 +373,13 @@ export function CatalogBrowser({ target, onClose, enqueue, authenticated, onLogi
   const trigger = (target ?? pages[0])?.origin?.rect;
   return <Modal isOpen={Boolean(target)} onClose={history.length>1 ? back : onClose} onCloseComplete={() => setHistory([])} size="4xl" scrollBehavior="inside" isCentered>
     <WindowOverlay backdropFilter="blur(7px)" bg="blackAlpha.400" />
-    <ModalContent coverOrigin={pages.length===1 && pages[0]?.kind==='album'?pages[0].origin:undefined} origin={trigger} className="catalog-modal record-window" mx={{ base: 2, md: 6 }} my={4} h="min(88dvh, 920px)" maxH="calc(100dvh - 32px)" borderRadius="24px" overflow="hidden">
+    <ModalContent coverOrigin={pages.length===1 && (pages[0]?.kind==='album' || pages[0]?.kind==='playlist')?pages[0].origin:undefined} origin={trigger} className="catalog-modal record-window" mx={{ base: 2, md: 6 }} my={4} h="min(88dvh, 920px)" maxH="calc(100dvh - 32px)" borderRadius="24px" overflow="hidden">
       <ModalHeader flexShrink={0} borderBottom="1px solid var(--line)" py={4} pr={14}>
         <Flex align="center" gap={3} minW={0}>
           {history.length > 1 && <Button leftIcon={<ArrowBackIcon />} size="sm" variant="ghost" onClick={back} aria-label="返回上一页">返回</Button>}
-          <Box minW={0}><Text fontSize="sm" mt={1} noOfLines={1}>{current?.kind === 'album' ? '专辑详情' : '歌手详情'}{history.length > 1 ? ` / ${history[history.length - 2].name}` : ''}</Text></Box>
+          <Box minW={0}><Text fontSize="sm" mt={1} noOfLines={1}>{current?.kind === 'album' ? '专辑详情' : current?.kind === 'playlist' ? '歌单详情' : '歌手详情'}{history.length > 1 ? ` / ${history[history.length - 2].name}` : ''}</Text></Box>
         </Flex>
-        {current && <Box ml="auto" flexShrink={0}><Share kind={current.kind} id={current.id} name={current.name}/></Box>}
+        {current && current.kind !== 'playlist' && <Box ml="auto" flexShrink={0}><Share kind={current.kind} id={current.id} name={current.name}/></Box>}
       </ModalHeader>
       <Button className="chakra-modal__close-btn" variant="ghost" position="absolute" top={4} right={4} minW="32px" w="32px" h="32px" p={0} fontSize="22px" aria-label="关闭音乐详情" onClick={onClose}>×</Button>
       {/* Each history page owns its scroll position within the bounded modal body. */}

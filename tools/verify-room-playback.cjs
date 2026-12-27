@@ -662,7 +662,7 @@ async function checkPlaylistWindow(page) {
   await page.goto(origin);
   await page.getByRole('heading', { name: first.name }).waitFor();
   await page.getByRole('button', { name: '点歌', exact: true }).click();
-  await page.getByText('我的歌单', { exact: true }).click();
+  await page.getByRole('tab', { name: '我的歌单', selected: true }).waitFor();
   const list = page.getByText('长歌单', { exact: true });
   const pane = page.locator('.room-discovery-tabs [role=tabpanel]:not([hidden])');
   await list.click();

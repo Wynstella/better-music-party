@@ -1,3 +1,4 @@
+import {getNeteaseVisitorLoginStatus} from '../api/api'
 import {Modal,ModalCloseButton,Switch} from '@chakra-ui/react'
 import {CSSProperties,useState,useEffect,useMemo,useRef} from 'react'
 import {ModalContent,WindowOverlay} from './windowmotion'
@@ -12,6 +13,44 @@ async function call(path='',post=false,body?:unknown){
  if(!r.ok)throw Error()
  return r.json()
 }
+// One tab, one verified account. No cloud data is written to browser storage.
+type Section = Key | 'basic'
+type Cache = {scope:string, value:Collection, pending:Map<Section, Promise<any>>}
+let cache:Cache|undefined
+let expiry:ReturnType<typeof setTimeout>|undefined
+function clearCloud(){
+ clearTimeout(expiry)
+ cache=undefined
+}
+if(typeof window!=='undefined'){
+ window.addEventListener('mp-clear-report',clearCloud)
+ window.addEventListener('storage',e=>{if(e.key==='mp-report-clear')clearCloud()})
+ window.addEventListener('pagehide',clearCloud)
+}
+function accountCache(account:string,d:Diary){
+ const scope=JSON.stringify([account,d.options])
+ if(cache?.scope!==scope){
+  clearCloud()
+  cache={scope,value:{},pending:new Map()}
+  expiry=setTimeout(clearCloud,600000)
+ }
+ return cache
+}
+function sectionData(bucket:Cache|undefined,k:Section,refresh=false){
+ if(!refresh && bucket?.value[k])return Promise.resolve(bucket.value[k])
+ const pending=bucket?.pending.get(k)
+ if(pending)return pending
+ const request=call('/cloud/'+k,true).then(data=>{
+  if(k!=='basic'&&!Array.isArray(k==='hearts'?data?.tracks:data))throw Error()
+  if(bucket&&cache===bucket)bucket.value={...bucket.value,[k]:data}
+  return data
+ }).finally(()=>bucket?.pending.delete(k))
+ bucket?.pending.set(k,request)
+ return request
+}
+function label(k:Key,data:any){
+ return k==='hearts'?data.count+' 首，展示 '+data.tracks.length:data.length+(k==='albums'?' 张':k==='lists'?' 份':' 首')
+}
 export function DataSettings(){
  const [d,set]=useState<Diary>(),[busy,wait]=useState(false),[msg,say]=useState('')
  useEffect(()=>{call().then(set).catch(()=>say('暂时无法读取偏好'))},[])
@@ -20,7 +59,7 @@ export function DataSettings(){
   try{const value=await call('/options',true,options);set({...d!,options:value});say('已保存，重新打开报告时生效');window.dispatchEvent(new Event('mp-clear-report'));try{localStorage.setItem('mp-report-clear',String(Date.now()))}catch{}}
   catch{say('未能保存，请检查登录状态')}finally{wait(false)}
  }
- return <div className="book-access"><p>只读取本人授权的栏目。通过房间服务器查询，房间部署者有技术能力接触返回内容。敏感资料只在本次窗口中展示，关闭即释放。仅本地模式不影响原有播放和歌单功能。</p>
+ return <div className="book-access"><p>只读取本人授权的栏目。通过房间服务器查询，房间部署者有技术能力接触返回内容。打开网易云或音乐画像页会自动加载授权栏目。云端资料仅在本标签页内存中缓存 10 分钟，刷新网页或更改授权即可清除。仅本地模式不影响原有播放和歌单功能。</p>
  {d&&!d.verified?<p>请先在「账号与歌单」扫码登录本人账号。</p>:d&&Object.entries(allow).map(([k,v])=><label key={k}>{v}<Switch aria-label={v} isDisabled={busy||k==='visible'&&!d.options.portrait} isChecked={!!d.options[k]} onChange={e=>save({...d.options,[k]:e.target.checked})}/></label>)}
  <p>关闭授权不会删除音趴收听记录，也不会撤销已发送到聊天的动态。</p>
  {d?.verified&&<button disabled={busy} onClick={()=>save(Object.fromEntries(Object.keys(allow).map(k=>[k,k==='offline'])))}>撤销全部报告授权并清除临时数据</button>}<p role="status">{msg}</p></div>
@@ -112,19 +151,29 @@ function Book({name,total,play,initial}:{name:string,total:string,play:(id:strin
   return()=>abort.abort()
  },[period])
  const [color,tint]=useState('#476882')
+ const bucket=useRef<Cache>()
+ const started=useRef(false)
  const gen=useRef(0)
  useEffect(()=>{
-  const reset=()=>{gen.current++;put({});set(undefined);setCounts({});msg('授权已变更，请重新打开')}
+  const reset=()=>{gen.current++;bucket.current=undefined;wait(false);put({});set(undefined);setCounts({});msg('授权已变更，请重新打开')}
   const onStorage=(e:StorageEvent)=>{if(e.key==='mp-report-clear')reset()}
   window.addEventListener('storage',onStorage)
   const id=++gen.current
   const load=async()=>{
     try{
-     const data:Diary=await call()
+     const [data,login]:[Diary,Awaited<ReturnType<typeof getNeteaseVisitorLoginStatus>>|null]=await Promise.all([
+      call(),getNeteaseVisitorLoginStatus().catch(()=>null)
+     ])
      if(id!==gen.current)return
+     if(data.verified&&!data.options.offline&&login?.authenticated&&login.account){
+       bucket.current=accountCache(login.account,data)
+       const saved=bucket.current.value
+       put(saved)
+       setCounts(Object.fromEntries(keys.filter(k=>saved[k]).map(k=>[k,label(k,saved[k])])))
+     }else{clearCloud();bucket.current=undefined}
      set(data)
      if(data.verified&&data.options.basic&&!data.options.offline){
-       const basic=await call('/cloud/basic',true)
+       const basic=await sectionData(bucket.current,'basic')
        if(id===gen.current)put(prev=>({...prev,basic}))
      }
     }catch{if(id===gen.current)msg('部分资料暂不可用，音趴记录可独立查看')}
@@ -151,32 +200,44 @@ function Book({name,total,play,initial}:{name:string,total:string,play:(id:strin
  const profile=cloud.basic
  const active=list==='hearts'?cloud.hearts?.tracks:cloud[list]
  const permission=(k:Key)=>d?.options[k==='week'||k==='all'?'charts':k==='songs'||k==='albums'?'recent':'collection']
- async function batch(keys:Key[]){
-   const id=gen.current;wait(true);msg('')
-   for(const k of keys){
-    if(gen.current!==id)return
-    if(!permission(k)||cloud[k]||!d?.verified||d.options.offline)continue
-    setCounts(v=>({...v,[k]:'读取中'}))
-    try{
-     const data=await call('/cloud/'+k,true)
-     if(gen.current!==id)return
-     const rows=k==='hearts'?data.tracks:data
-     if(!Array.isArray(rows))throw Error()
-     put(prev=>({...prev,[k]:data}))
-     setCounts(v=>({...v,[k]:k==='hearts'?data.count+' 首，展示 '+rows.length:rows.length+(k==='albums'?' 张':k==='lists'?' 份':' 首')}))
-    }catch{if(id===gen.current)setCounts(v=>({...v,[k]:'获取失败'}))}
-   }
-   wait(false)
- }
  const keys=Object.keys(catalog) as Key[]
  const available=d?.verified&&!d.options.offline&&keys.some(permission)
+ const visible=tab===2||tab===3&&d?.options.portrait
+ const running=useRef(false)
+ async function batch(wanted:Key[],refresh=false){
+   if(running.current||!available)return
+   const todo=wanted.filter(k=>permission(k)&&(!cloud[k]||refresh)&&!(local&&k==='songs'))
+   if(!todo.length)return
+   const id=gen.current
+   running.current=true;wait(true);msg('')
+   const worker=async()=>{
+    while(todo.length&&id===gen.current){
+     const k=todo.shift()!
+     setCounts(v=>({...v,[k]:'读取中'}))
+     try{
+      const data=await sectionData(bucket.current,k,refresh)
+      if(gen.current!==id)return
+      put(prev=>({...prev,[k]:data}))
+      setCounts(v=>({...v,[k]:label(k,data)}))
+     }catch{if(id===gen.current)setCounts(v=>({...v,[k]:cloud[k]?'刷新失败，保留上次结果':'获取失败'}))}
+    }
+   }
+   try{await Promise.all([worker(),worker()])}
+   finally{running.current=false;if(id===gen.current)wait(false)}
+ }
+ useEffect(()=>{
+   if(!visible||!available||started.current)return
+   started.current=true
+   if(!permission(list)&&!local)show(keys.find(permission)!)
+   void batch(keys)
+ },[visible,available])
  async function load(k:Key){
    more(20);show(k);msg('')
    if(cloud[k])return
    await batch([k])
  }
  async function read(file?:File){
-  if(!file)return
+  if(!file||running.current)return
   try{
    if(file.size>3000000)throw Error()
    const json=JSON.parse(await file.text())
@@ -198,18 +259,18 @@ function Book({name,total,play,initial}:{name:string,total:string,play:(id:strin
  </div>{art&&<img className="bk-art" src={art} alt=""/>}</header>
  {err&&<p role="status">{err}</p>}
  {(tab===1||tab===3)&&<div className="bk-period">{periods.map((v,i)=><button key={v} aria-pressed={period===i} onClick={event=>{pick(i);event.currentTarget.closest(".bk-scroll")?.scrollTo(0,0)}}>{v}</button>)}{tab===1&&<button disabled={!s.rows.length} onClick={()=>poster(name,periods[period],s,shade,period===3?total:summary?time(summary.seconds):undefined).catch(()=>msg('导出失败，请重试'))}>保存长图 ↓</button>}</div>}
- {(tab===2||tab===3&&d?.options.portrait)&&available&&<div className="bk-batch"><button disabled={busy||keys.every(k=>!permission(k)||!!cloud[k])} onClick={()=>batch(keys)}>{busy?'正在读取…':keys.every(k=>!permission(k)||!!cloud[k])?'已加载授权栏目':'加载已授权栏目'}</button><div>{keys.map(k=>counts[k]&&<span key={k}>{catalog[k]} · {counts[k]}</span>)}</div></div>}
+ {visible&&available&&<div className="bk-batch"><button disabled={busy} onClick={()=>batch(keys,true)}>{busy?'正在读取…':'刷新已授权栏目'}</button><div>{keys.map(k=>counts[k]&&<span key={k}>{catalog[k]} · {counts[k]}</span>)}</div></div>}
  {!d?!err&&<p>正在整理收听记录…</p>:<div className="bk-grid" key={period}>
  {tab===0&&<><section><h3>最近七天</h3><strong>{time(sum(recent))}</strong><p>{prev.length?'前七天 '+time(sum(prev)):'还没有上周的对照数据'}</p><button onClick={()=>{pick(0);go(1)}}>翻开报告 →</button></section>
  <section><h3>最近一起听</h3><Rows rows={d.tracks.slice(-3).reverse()} play={play}/>{!d.tracks.length&&<p>第一首歌开始播放后，回忆会出现在这里。</p>}</section>
  <section className="bk-wide"><h3>在线听友公开的常听歌手</h3>{d.shared.filter(x=>x.artists.length).map((x,i)=><p key={i}>{x.name}　{ x.artists.join(' / ')}</p>)}{!d.shared.some(x=>x.artists.length)&&<p>暂时没有听友公开自己的画像。</p>}</section></>}
  {tab===1&&summary&&summary.seconds>0&&<section className="bk-wide"><h3>{periods[period]}累计 · {time(summary.seconds)}</h3><p>含旧版有效收听。3.0 曲目明细共 {time(s.seconds)}，以下图表仅统计这部分。</p>{summary.partners?.map((p,i)=><div className="bk-row" key={i}><b>{p.name}</b>同听 {time(p.value)}</div>)}</section>}
  {tab===1&&<Listening key={period} s={s} play={play}/>}
- {tab===2&&<section className="bk-wide"><h3>我的网易云</h3><p>在「设置 → 隐私与数据」逐项授权。点击栏目或批量加载，榜单与最近播放最多 100 首，最近专辑、红心样本及歌单最多 50 项。</p>
- <div className="bk-period">{(Object.keys(catalog) as Key[]).map(k=><button key={k} aria-pressed={list===k} disabled={busy||!d.verified||!permission(k)||d.options.offline} onClick={()=>load(k)}>{catalog[k]}</button>)}</div>
+ {tab===2&&<section className="bk-wide"><h3>我的网易云</h3><p>在「设置 → 隐私与数据」逐项授权。已授权栏目会自动加载，在当前标签页缓存 10 分钟。榜单与最近播放最多 100 首，最近专辑、红心样本及歌单最多 50 项。</p>
+ <div className="bk-period">{(Object.keys(catalog) as Key[]).map(k=><button key={k} aria-pressed={list===k} disabled={!(local&&k==='songs')&&(!d.verified||!permission(k)||d.options.offline)} onClick={()=>load(k)}>{catalog[k]}</button>)}</div>
  {busy&&<p>正在读取…</p>}{list==='hearts'&&cloud.hearts&&<p>共 {cloud.hearts.count} 首红心</p>}
  {active?.slice(0,limit).map((t,i)=><div key={i} className="bk-row">{t.cover&&<img loading="lazy" src={t.cover} alt=""/>}<b>{t.title}<small>{t.artists?.join(' / ')}</small></b>{t.plays&&<span>{t.plays}{list==='lists'?' 首':' 次'}</span>}{t.id&&<button onClick={()=>play(t.id!)}>点歌</button>}</div>)}{active&&active.length>limit&&<button onClick={()=>more(n=>n+20)}>继续显示 · 还剩 {active.length-limit} 项</button>}{active?.length===0&&<p>此栏目没有可显示的数据</p>}
- <details><summary>仅在浏览器导入 JSON 清单</summary><p>数组中每首包含 id、name，可选 publishTime。最多 2,000 首。清单不会上传，主动点歌会发送该曲 ID。{local&&'当前最近播放来自本地。'}</p><input type="file" accept=".json" onChange={e=>read(e.target.files?.[0])}/></details></section>}
+ <details><summary>仅在浏览器导入 JSON 清单</summary><p>数组中每首包含 id、name，可选 publishTime。最多 2,000 首。清单不会上传，主动点歌会发送该曲 ID。{local&&'当前最近播放来自本地。'}</p><input type="file" disabled={busy} accept=".json" onChange={e=>read(e.target.files?.[0])}/></details></section>}
  {tab===3&&(d.options.portrait?<Taste s={s} cloud={cloud}/>:<section className="bk-wide">在设置的「隐私与数据」中开启音乐画像。分析在浏览器中完成。</section>)}
  </div>}
  <footer>个人明细自 Beta 3.0 起记录 · 北京时间 · {d?.tracks.length?'最早记录 '+date(d.tracks[0].at):'历史汇总保留在设置中'}</footer>

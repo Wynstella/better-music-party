@@ -8,9 +8,12 @@ const useSafeLayoutEffect = typeof window === 'undefined' ? useEffect : useLayou
 let click: {x:number;y:number;at:number}|undefined;
 if (typeof window!=='undefined') {
   const remember=(e:MouseEvent)=>{
+    if(e.detail || e.type==='contextmenu'){
+      click={x:e.clientX,y:e.clientY,at:performance.now()}
+      return
+    }
     const rect=e.target instanceof Element ? e.target.closest('button,a,[role=button]')?.getBoundingClientRect() : undefined;
-    click=e.detail || e.type==='contextmenu' ? {x:e.clientX,y:e.clientY,at:performance.now()} :
-      rect ? {x:rect.left+rect.width/2,y:rect.top+rect.height/2,at:performance.now()} : undefined;
+    click=rect ? {x:rect.left+rect.width/2,y:rect.top+rect.height/2,at:performance.now()} : undefined;
   };
   window.addEventListener('click',remember,true);
   window.addEventListener('contextmenu',remember,true);
@@ -33,10 +36,12 @@ export function useTriggerReveal(open: boolean, origin: TriggerOrigin, exited?:(
     const target=panel.getBoundingClientRect();
     if(!target.width || !target.height) return skip();
     if(open){
-      const ref=source.current;
-      const r=(ref && ('current' in ref ? ref.current?.getBoundingClientRect():ref)) || document.activeElement?.getBoundingClientRect();
-      anchor.current=click && performance.now()-click.at<1200 ? click :
-        r?.width && r.height ? {x:r.left+r.width/2,y:r.top+r.height/2}:undefined;
+      if(click && performance.now()-click.at<1200)anchor.current=click;
+      else {
+        const ref=source.current;
+        const r=(ref && ('current' in ref ? ref.current?.getBoundingClientRect():ref)) || document.activeElement?.getBoundingClientRect();
+        anchor.current=r?.width && r.height ? {x:r.left+r.width/2,y:r.top+r.height/2}:undefined;
+      }
     }
     const at=anchor.current;
     if(!at) return skip();
@@ -51,12 +56,15 @@ export function useTriggerReveal(open: boolean, origin: TriggerOrigin, exited?:(
     const remaining=previous ? Math.max(.22,Math.abs(+start.opacity-(open?1:0))) : 1;
     interrupted.current=undefined;
     panel.style.transformOrigin='center';
+    const prior=panel.style.willChange;
+    panel.style.willChange='transform, opacity';
     const effect=panel.animate([start,open?full:small],{
       duration:(lite?150:open?290:200)*remaining,easing:open?'cubic-bezier(.26,.62,.23,1)':'cubic-bezier(.35,.04,.62,.48)',fill:'both'
     });
-    effect.onfinish=()=>{if(open)effect.cancel();else onExit.current?.()};
+    effect.onfinish=()=>{panel.style.willChange=prior;if(open)effect.cancel();else onExit.current?.()};
     return ()=>{
       effect.onfinish=null;
+      panel.style.willChange=prior;
       if(effect.playState==='running'){
         const style=getComputedStyle(panel);
         interrupted.current={transform:style.transform,opacity:style.opacity};

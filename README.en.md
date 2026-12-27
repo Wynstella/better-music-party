@@ -35,7 +35,7 @@ Click your avatar in the upper right to open **我的音乐档案** (My music pr
 | [![Listening calendar, daily totals and activity by hour](docs/screenshots/report.jpg)](docs/screenshots/report.jpg) | [![Listening patterns, estimated tempo and cover colors](docs/screenshots/portrait.jpg)](docs/screenshots/portrait.jpg) |
 
 - **Revisit a day.** In **一起听报告**, choose the past seven days, this month, this year or all time. Click a date to revisit the music. See who listened with you, your top tracks and artists, then export a shareable image in one of three styles.
-- **Explore your listening habits.** Opt into the profile and individual NetEase categories under **隐私与数据** (Privacy and data). Open **音乐画像** and click **加载已授权栏目** to load the categories you approved, including charts, recent tracks and albums, favorites and playlists. Tempo and lyric language are estimates. Small samples use bars instead of a radar chart.
+- **Explore your listening habits.** Opt into the profile and individual NetEase categories under **隐私与数据** (Privacy and data). Opening **网易云** or **音乐画像** automatically loads approved categories. Results stay in tab memory for ten minutes. Click **刷新已授权栏目** to refresh. Available categories include charts, recent tracks and albums, favorites and playlists. Tempo and lyric language are estimates. Small samples use bars instead of a radar chart.
 - **Understand the totals.** NetEase favorites do not add to room listening time. The Played tab resets daily, while the calendar keeps past sessions. Earlier totals carry over. Per-track personal records start when you upgrade to 3.0. Days follow Beijing time (UTC+8).
 
 [Report and consent details in Chinese](docs/beta-3.0.md)

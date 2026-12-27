@@ -275,6 +275,11 @@ public partial class ApiController : ControllerBase
     public Task<IActionResult> NeteaseDailyRecommendations(CancellationToken cancellationToken) =>
         VisitorAction(null, (api, cookie, _) => api.GetDailyRecommendationsForVisitorAsync(cookie, cancellationToken), cancellationToken);
 
+    [HttpGet, Route("NeteaseCloudMusic/radar"), Authorize]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<IActionResult> NeteasePrivateRadar(CancellationToken cancellationToken) =>
+        VisitorAction(null, (api, cookie, _) => api.GetPrivateRadarForVisitorAsync(cookie, cancellationToken), cancellationToken);
+
     [HttpGet, Route("NeteaseCloudMusic/daily/history"), Authorize]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public Task<IActionResult> HistoryDates(CancellationToken cancellationToken) =>

@@ -139,6 +139,25 @@ totals.Save();
 Check(new ListeningTotals(totalsPath, NullLogger<ListeningTotals>.Instance).Seconds("guest-a") == 8,
     "Totals persist independently through midnight and restart");
 
+var userConfig = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+    { ["DataPath"] = Path.Combine(directory, "account-users") }).Build();
+using var accountUsers = new UserManager(new HttpContextAccessor(), DataProtectionProvider.Create(new DirectoryInfo(directory)), NullLogger<UserManager>.Instance, userConfig);
+await accountUsers.StartAsync(default);
+using var deviceOne = accountUsers.UseSession("device-one");
+using var deviceTwo = accountUsers.UseSession("device-two");
+using var otherAccount = accountUsers.UseSession("other-account");
+await accountUsers.SaveNeteaseLoginAsync("device-one", "cookie-one", "netease-account", "同账号", 1);
+await accountUsers.SaveNeteaseLoginAsync("device-two", "cookie-two", "netease-account", "同账号", 1);
+await accountUsers.SaveNeteaseLoginAsync("other-account", "cookie-other", "other-netease-account", "另一账号", 1);
+Check(accountUsers.ListeningGroup("device-one") == accountUsers.ListeningGroup("device-two")
+    && accountUsers.ListeningGroup("device-one") != accountUsers.ListeningGroup("other-account"),
+    "Same NetEase account shares one listening group and different accounts stay separate");
+Check(accountUsers.ListeningIds("device-one").ToHashSet().SetEquals(new[] { "device-one", "device-two" }),
+    "Account listening group retains both device statistic keys");
+Check(accountUsers.ListeningGroup("unregistered-guest") == "guest:unregistered-guest",
+    "Unregistered guests retain independent listening groups");
+await accountUsers.StopAsync(default);
+
 var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
     { ["DataPath"] = Path.Combine(directory, "users"), ["PlaybackHistoryPath"] = Path.Combine(directory, "room.json") }).Build();
 using var users = new UserManager(new HttpContextAccessor(), DataProtectionProvider.Create(new DirectoryInfo(directory)), NullLogger<UserManager>.Instance, config);

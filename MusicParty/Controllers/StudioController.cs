@@ -22,6 +22,14 @@ public sealed class StudioController : ControllerBase
     private LibraryIndex lib=>HttpContext.RequestServices.GetRequiredService<LibraryIndex>();
     public StudioController(MusicBroadcaster r,UserManager u,LocalTracks l,IEnumerable<IMusicApi> a,IHubContext<MusicHub> h)
     {room=r;users=u;local=l;api=a.OfType<NeteaseCloudMusicApi>().FirstOrDefault();hub=h;}
+    [HttpGet("personal"),ResponseCache(NoStore=true)]
+    public IActionResult Personal([FromServices]PrivateSync service)=>owner?Ok(service.Status()):Forbid();
+    [HttpPost("personal/{op}")]
+    public IActionResult PersonalAction(string op,PrivateSync.Options options,[FromServices]PrivateSync service)
+    {
+        if(!post||!owner)return Forbid();
+        return service.Command(op,options)?Ok():Conflict();
+    }
     [HttpGet("options")]public IActionResult Options()=>Ok(new {options=db.Options,reason=room.Reason,owner});
     [HttpPost("options")]public async Task<IActionResult> Change(Studio.Settings options)
     {
@@ -141,7 +149,8 @@ public sealed class StudioController : ControllerBase
         try{
             await using var file=System.IO.File.OpenRead(path);
 
-            return await local.TryEnqueueAsync(file,Path.GetFileName(path),lib.Sidecar(id),actor,room,ct,track)?Ok():Conflict();
+            var text=lib.Sidecar(id);
+            return await local.TryEnqueueAsync(file,Path.GetFileName(path),text,actor,room,ct,track,lib.DetailedLyrics(id,text))?Ok():Conflict();
         }catch(Exception e)when(e is IOException or InvalidDataException or HubException){return BadRequest(new{message="无法加入待播，请检查文件与队列容量"});}
     }
     private static bool Valid(string id)=>id.Length is >0 and <=20 && id.All(char.IsAsciiDigit);

@@ -39,6 +39,17 @@ public sealed class UserManager : BackgroundService
         }
     }
 
+    // This identity is only for presenting a participant roster. Connection IDs
+    // remain the identity used by room actions, chat, permissions, and playback.
+    public string ListeningGroup(string id)
+    {
+        lock (_stateLock)
+        {
+            var account = GetCommittedLogin(id)?.VerifiedAccountId;
+            return string.IsNullOrWhiteSpace(account) ? "guest:" + id : "netease:" + account;
+        }
+    }
+
     private TaskCompletionSource<bool>? _pendingWrite;
     private TaskCompletionSource<bool>? _activeWrite;
     private DateTimeOffset _retryAfter;

@@ -45,7 +45,7 @@ public sealed partial class LibraryIndex : IDisposable
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
     private static readonly Regex WhitespaceRegex = new(@"\s+", RegexOptions.Compiled);
-    private static readonly Regex ArtistSplitRegex = new(@"\s+&\s+|\s+/\s+|\s*;\s*", RegexOptions.Compiled);
+    private static readonly Regex ArtistSplitRegex = new(@"\s+&\s+|\s*/\s*|\s*;\s*", RegexOptions.Compiled);
 
     private static readonly byte[] PngSignature = { 137, 80, 78, 71, 13, 10, 26, 10 };
 
@@ -624,6 +624,14 @@ public sealed partial class LibraryIndex : IDisposable
             seconds);
     }
 
+    public LyricCare.Candidate? DetailedLyrics(string id,string? text)
+    {
+        if(text==null||Resolve(id) is not {} path)return null;
+        try{
+            var c=new LyricCare(_dataPath).Cached(path);
+            return c!=null&&LyricCare.Format(c,double.MaxValue)==text?c:null;
+        }catch{return null;}
+    }
     public string? Sidecar(string id)
     {
         if(Resolve(id) is not {} path||!HasSidecarLyrics(path))return null;

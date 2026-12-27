@@ -42,7 +42,7 @@ public sealed class LocalTracks : IMusicApi
         string Lyrics, string TranslatedLyrics, string WordLyrics, string RomanLyrics = "");
 
     public async Task<bool> TryEnqueueAsync(Stream body, string filename, string? lyrics, string userId, MusicBroadcaster room,
-        CancellationToken cancellationToken, LibraryIndex.Track? indexed=null)
+        CancellationToken cancellationToken, LibraryIndex.Track? indexed=null,LyricCare.Candidate? rich=null)
     {
         var extension = Path.GetExtension(filename).ToLowerInvariant();
         if (!Formats.ContainsKey(extension))
@@ -77,7 +77,8 @@ public sealed class LocalTracks : IMusicApi
                     entry=entry with { Lyrics=LimitLyrics(text.Original), TranslatedLyrics=LimitLyrics(text.Translated),
                         WordLyrics=LimitLyrics(text.WordByWord), RomanLyrics=LimitLyrics(text.Roman) };
             }
-            if (lyrics is not null) entry=entry with { Lyrics=lyrics };
+            if(rich!=null)entry=entry with{Lyrics=LimitLyrics(rich.Original),TranslatedLyrics=LimitLyrics(rich.Translated),RomanLyrics=LimitLyrics(rich.Roman),WordLyrics=LimitLyrics(rich.WordByWord)};
+            else if (lyrics is not null) entry=entry with { Lyrics=lyrics };
             else if (indexed==null)
                 entry=await MatchCatalogAsync(entry,cancellationToken);
             await using (var stream = System.IO.File.Create(Path.Combine(folder, "track.json")))

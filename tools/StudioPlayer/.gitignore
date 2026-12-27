@@ -1,0 +1,8 @@
+/target/
+__pycache__/
+profile/
+testdata/
+*.dat
+*.log
+*.exe
+

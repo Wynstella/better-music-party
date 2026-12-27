@@ -6,6 +6,7 @@ import {ShortcutSettings} from '../src/components/desktop';
 const Library=dynamic(()=>import('../src/components/library').then(m=>m.Library));
 const Calendar=dynamic(()=>import('../src/components/calendar').then(m=>m.Calendar));
 const SongDetail=dynamic(()=>import('../src/components/songdetail').then(m=>m.SongDetail));
+import { PersonalSync } from '../src/components/personalsync';
 import { AutoPlay, DownloadCenter, ListeningReport, Section, SettingsWindow } from '../src/components/roomsettings';
 import { BackgroundSettings, LyricSettings, SoundExtras } from '../src/components/displayprefs';
 import { schedulePlayback, tracePlayback } from '../src/utils/playbackscheduler';
@@ -169,9 +170,9 @@ export default function Home() {
         setLikeCount(likes ?? 0);
       },
       (_, music) => clearPlayback(music.playbackId),
-      (id, name) => setOnlineUsers(current => [...current.filter(item => item.id !== id), { id, name }]),
-      id => setOnlineUsers(current => current.filter(item => item.id !== id)),
-      (id, name) => setOnlineUsers(current => current.map(item => item.id === id ? { ...item, name } : item)),
+      () => { void conn.current?.getOnlineUsers().then(members => { if (active) setOnlineUsers(members); }); },
+      () => { void conn.current?.getOnlineUsers().then(members => { if (active) setOnlineUsers(members); }); },
+      () => { void conn.current?.getOnlineUsers().then(members => { if (active) setOnlineUsers(members); }); },
       (events, live) => {
         if (!active) return;
         const now = Date.now();
@@ -322,8 +323,8 @@ export default function Home() {
   const [removed,setRemoved]=useState(false);
   const studio=useStudio(connected,isRoomOwner);
   const canBrowseLibrary=isRoomOwner || (connected && studio.options.shareLibrary && !removed);
-  const [discoveryTab,setDiscoveryTab]=useState(0);
-  useEffect(()=>{if(!canBrowseLibrary && discoveryTab===2)setDiscoveryTab(0);},[canBrowseLibrary,discoveryTab]);
+  const [discoveryTab,setDiscoveryTab]=useState(1);
+  useEffect(()=>{if(!canBrowseLibrary && discoveryTab===2)setDiscoveryTab(1);},[canBrowseLibrary,discoveryTab]);
   useEffect(()=>{window.dispatchEvent(new Event('mp-options'))},[nowPlaying?.music.playbackId]);
   const [detail,showDetail]=useState<{id:string;preview?:import('../src/api/api').Music;cover?:import('../src/components/catalogmotion').CatalogOrigin}>();
 
@@ -378,7 +379,10 @@ export default function Home() {
   }, []);
   const dockState = (next: DockPanel): DockPopoverState => ({
     isOpen: dockPanel === next,
-    onOpen: () => setDockPanel(next),
+    onOpen: () => {
+      if (next === 'discovery') setDiscoveryTab(1);
+      setDockPanel(next);
+    },
     onClose: () => setDockPanel(open => open === next ? null : open),
   });
   const chat = <RoomChat openCatalog={openCatalog} play={playId} users={onlineUsers} song={nowPlaying?.music}  fadeAfterMs={chatFadeMs} messages={messages} userId={user.id} draft={draft} onDraft={setDraft} send={() => void send()} sending={sending} />;
@@ -392,7 +396,7 @@ export default function Home() {
     </Button>}
   >
     <LocalTrackDrop connected={connected}>
-      <Tabs index={!canBrowseLibrary && discoveryTab===2?0:discoveryTab} onChange={setDiscoveryTab} className="room-discovery-tabs" variant="soft-rounded" colorScheme="teal" isLazy lazyBehavior="keepMounted">
+      <Tabs index={!canBrowseLibrary && discoveryTab===2?1:discoveryTab} onChange={setDiscoveryTab} className="room-discovery-tabs" variant="soft-rounded" colorScheme="teal" isLazy lazyBehavior="keepMounted">
         <MovingTabList labels={canBrowseLibrary?['搜索歌曲','我的歌单',isRoomOwner?'本地音乐库':'共享曲库']:['搜索歌曲','我的歌单']} />
         <TabPanels>
           <TabPanel p={0}>
@@ -413,7 +417,7 @@ export default function Home() {
         <path d="M4 6h13M4 11h13M4 16h8m5-2 4 3-4 3z" strokeLinecap="round" strokeLinejoin="round" />
       </Icon>} />}
   >
-    <RoomPlaybackLists discover={()=>setDockPanel('discovery')} seconds={playtime} replay={id => enqueue(id,'NeteaseCloudMusic')} start={roomStart} paused={roomPaused} queue={queue} history={history} current={nowPlaying?.music} top={top} move={move} remove={remove} onOpen={openCatalog} />
+    <RoomPlaybackLists discover={dockState('discovery').onOpen} seconds={playtime} replay={id => enqueue(id,'NeteaseCloudMusic')} start={roomStart} paused={roomPaused} queue={queue} history={history} current={nowPlaying?.music} top={top} move={move} remove={remove} onOpen={openCatalog} />
   </DockPopover>;
 
   if(removed)return <Box p={12}>已被房主移出，请在 10 分钟后重新进入。</Box>;
@@ -469,7 +473,7 @@ export default function Home() {
       </DrawerContent>
     </Drawer>
     <SettingsWindow origin={drawerOrigin} isOpen={panel === 'settings'} onClose={() => setPanel(null)} profile={
-            <Flex align="center" gap={3}><Avatar name={user.name} bg="#dfeee9" color="teal.800" /><Box><Text fontWeight="700">{user.name || '访客'}</Text><Text color="gray.500" fontSize="sm">累计听歌 {listeningDuration(onlineUsers.find(member => member.id === user.id)?.listeningSeconds)}</Text></Box></Flex>
+            <Flex align="center" gap={3}><Avatar name={user.name} bg="#dfeee9" color="teal.800" /><Box><Text fontWeight="700">{user.name || '访客'}</Text><Text color="gray.500" fontSize="sm">累计听歌 {listeningDuration(onlineUsers.find(member => member.id === user.id || member.sessionIds?.includes(user.id))?.listeningSeconds)}</Text></Box></Flex>
     }>
             <Section title="播放与音频">
             <div className="play-tools"><div ref={setSettingsHost} />
@@ -484,9 +488,9 @@ export default function Home() {
             <ThemeSettings />
               <BackgroundSettings />
             </Section>
-            <Section title="一起听报告"><Button onClick={()=>setBook(1)}>打开个人听歌报告 ↗</Button><Calendar play={playId} total={listeningDuration(onlineUsers.find(member => member.id === user.id)?.listeningSeconds)}/><ListeningReport /><Affinity/></Section>
+            <Section title="一起听报告"><Button onClick={()=>setBook(1)}>打开个人听歌报告 ↗</Button><Calendar play={playId} total={listeningDuration(onlineUsers.find(member => member.id === user.id || member.sessionIds?.includes(user.id))?.listeningSeconds)}/><ListeningReport /><Affinity/></Section>
             {isRoomOwner&&<Section title="房间管理"><Rules members={onlineUsers}/></Section>}
-            {isRoomOwner && <Section title="下载任务"><DownloadCenter /><Missing/></Section>}
+            {isRoomOwner && <Section title="下载与曲库"><PersonalSync/><DownloadCenter /><Missing/></Section>}
             <Section title="账号与歌单" initial={!hasNeteaseLogin}>
             <Stack spacing={3}><Text fontWeight="600">音乐账号</Text><Text fontSize="sm" color="gray.500">绑定歌单，或登录自己的账号关注歌手、收藏歌曲。</Text>
               {apis.includes('NeteaseCloudMusic') && <NeteaseBinder />}{apis.includes('QQMusic') && <QQMusicBinder />}{apis.includes('Bilibili') && <BilibiliBinder />}
@@ -523,8 +527,8 @@ export default function Home() {
             <Button variant="outline" onClick={() => void invite()}>复制房间链接</Button>
             </Section>
     </SettingsWindow>
-    <YearBook initial={book} close={()=>setBook(null)} play={playId} name={user.name} total={listeningDuration(onlineUsers.find(member=>member.id===user.id)?.listeningSeconds)}/>
-    <CatalogBrowser target={catalog} onClose={() => setCatalog(undefined)} enqueue={id => enqueue(id, 'NeteaseCloudMusic')}
+    <YearBook initial={book} close={()=>setBook(null)} play={playId} name={user.name} total={listeningDuration(onlineUsers.find(member=>member.id===user.id || member.sessionIds?.includes(user.id))?.listeningSeconds)}/>
+    <CatalogBrowser target={catalog} onClose={() => setCatalog(undefined)} enqueue={(id, apiName = 'NeteaseCloudMusic') => enqueue(id, apiName)}
       authenticated={hasNeteaseLogin} onLogin={() => showDrawer('settings')} />
     {detail&&<SongDetail cover={detail.cover} id={detail.id} preview={detail.preview} close={()=>showDetail(undefined)} play={playId} owner={isRoomOwner}/>}
   </Box></DownloadAccessProvider></SongFavoritesProvider></StudioContext.Provider>;

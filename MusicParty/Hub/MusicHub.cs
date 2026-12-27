@@ -251,14 +251,27 @@ public class MusicHub : Microsoft.AspNetCore.SignalR.Hub
         await OnlineUserRename(Context.User.Identity.Name!);
     }
 
-    public record User(string Id, string Name, long ListeningSeconds);
+    public record User(string Id, string Name, long ListeningSeconds, string[]? SessionIds = null);
 
     public IEnumerable<User> GetOnlineUsers()
     {
         string[] users;
         lock (UserConnectionsLock)
             users = OnlineUsers.ToArray();
-        return users.Select(x => new User(x, _userManager.FindUserById(x)!.Name, _userManager.ListeningIds(x).Sum(_listening.Seconds))).ToList();
+        return users
+            .GroupBy(_userManager.ListeningGroup, StringComparer.Ordinal)
+            .Select(group =>
+            {
+                var sessionIds = group.OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                var representative = sessionIds[0];
+                var listeningIds = sessionIds.SelectMany(_userManager.ListeningIds).Distinct(StringComparer.Ordinal);
+                return new User(
+                    representative,
+                    _userManager.FindUserById(representative)?.Name ?? "访客",
+                    listeningIds.Sum(_listening.Seconds),
+                    sessionIds);
+            })
+            .ToList();
     }
 
     public async Task ReactChat(string id){

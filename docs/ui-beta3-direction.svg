@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#edf8f6"/><stop offset="1" stop-color="#eef1fb"/></linearGradient>
+    <linearGradient id="hero" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#b8dcd2"/><stop offset=".52" stop-color="#f7dfd2"/><stop offset="1" stop-color="#c8c7e8"/></linearGradient>
+    <filter id="shadow"><feDropShadow dx="0" dy="16" stdDeviation="22" flood-color="#46636b" flood-opacity=".15"/></filter>
+    <style>
+      .sans{font-family:'Segoe UI','Microsoft YaHei',sans-serif;fill:#243840}.muted{fill:#71838a}.tiny{font-size:12px;letter-spacing:.08em}.label{font-size:14px;font-weight:600}.title{font-size:25px;font-weight:700}.line{stroke:#d7e5e6;stroke-width:1}.pill{fill:#ffffffaa;stroke:#ffffffcc}.motion{stroke:#6f9f9b;stroke-width:3;stroke-dasharray:8 8;fill:none;marker-end:url(#arrow)}
+    </style>
+    <marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6" fill="none" stroke="#6f9f9b" stroke-width="1.5"/></marker>
+  </defs>
+  <rect width="1440" height="900" fill="#dfe9eb"/>
+  <rect x="38" y="32" width="1364" height="836" rx="34" fill="url(#bg)" filter="url(#shadow)"/>
+  <rect x="38" y="32" width="1364" height="76" rx="34" fill="#ffffffb8"/>
+  <circle cx="82" cy="70" r="23" fill="#3c9a85"/><text x="74" y="78" class="sans" font-size="25" fill="white">♫</text>
+  <text x="120" y="65" class="sans title">音趴</text><text x="120" y="85" class="sans muted tiny">BETTER MUSIC PARTY</text>
+  <rect x="1110" y="48" width="110" height="38" rx="19" class="pill"/><circle cx="1131" cy="67" r="5" fill="#00b987"/><text x="1145" y="72" class="sans label">一起听 · 4</text>
+  <circle cx="1270" cy="67" r="18" fill="#dcefe9"/><text x="1263" y="73" class="sans label" fill="#327965">W</text><circle cx="1322" cy="67" r="18" fill="#fff" stroke="#d5e5e5"/><text x="1316" y="73" class="sans label">⚙</text>
+  <rect x="70" y="140" width="870" height="650" rx="28" fill="#ffffff88" stroke="#ffffffd0"/>
+  <text x="102" y="178" class="sans muted tiny">GOOD MUSIC, GOOD COMPANY</text><text x="102" y="214" class="sans title">把此刻，交给音乐</text>
+  <rect x="100" y="244" width="355" height="355" rx="22" fill="url(#hero)"/>
+  <circle cx="278" cy="420" r="106" fill="#ffffff36" stroke="#ffffffa0"/><circle cx="278" cy="420" r="68" fill="#ffffff58"/><text x="251" y="435" class="sans" font-size="54" fill="#527a7d">♫</text>
+  <text x="100" y="642" class="sans title">Sunlit Room</text><text x="100" y="670" class="sans muted" font-size="17">Wynstella · Evening Sketches</text>
+  <rect x="100" y="710" width="740" height="5" rx="3" fill="#dbe7e8"/><rect x="100" y="710" width="318" height="5" rx="3" fill="#3c9a85"/><circle cx="418" cy="712" r="8" fill="#3c9a85"/>
+  <text x="100" y="741" class="sans muted" font-size="12">2:14</text><text x="810" y="741" class="sans muted" font-size="12">4:08</text>
+  <g transform="translate(100 755)"><circle cx="28" cy="14" r="22" fill="#3c9a85"/><text x="19" y="21" class="sans" font-size="20" fill="white">▶</text><circle cx="90" cy="14" r="18" class="pill"/><text x="83" y="21" class="sans" font-size="18">↻</text><rect x="140" y="-5" width="112" height="38" rx="19" fill="#fff" stroke="#b7d5ce"/><text x="158" y="19" class="sans label" fill="#317f6b">Ⅱ 暂停全房间</text><circle cx="302" cy="14" r="19" fill="#dff2ec"/><text x="296" y="21" class="sans" font-size="17" fill="#327965">♥</text><circle cx="352" cy="14" r="19" fill="#fff" stroke="#e6c5cf"/><text x="346" y="21" class="sans" font-size="17" fill="#d85e78">♡</text></g>
+  <rect x="475" y="244" width="420" height="355" rx="22" fill="#ffffff58" stroke="#ffffff90"/>
+  <text x="685" y="330" class="sans muted" font-size="17" text-anchor="middle">夜色落在窗边</text><text x="685" y="380" class="sans title" text-anchor="middle" fill="#397a73">我们仍在同一首歌里</text><text x="685" y="430" class="sans muted" font-size="17" text-anchor="middle">微光沿着旋律慢慢移动</text><text x="685" y="480" class="sans muted" font-size="17" text-anchor="middle">♪</text>
+  <rect x="968" y="140" width="398" height="650" rx="28" fill="#ffffffb0" stroke="#ffffffd0"/>
+  <text x="1000" y="182" class="sans title" font-size="19">房间动态</text><rect x="996" y="205" width="342" height="42" rx="13" fill="#eef5f4"/><text x="1016" y="231" class="sans label" fill="#3e8679">聊天</text><text x="1150" y="231" class="sans muted label">待播 3</text><text x="1265" y="231" class="sans muted label">已播</text>
+  <text x="1166" y="276" class="sans muted" font-size="11">Wynstella · 22:41</text><rect x="1060" y="288" width="250" height="52" rx="14" fill="#3c9a85"/><text x="1080" y="320" class="sans" font-size="14" fill="white">这首歌的鼓点很舒服</text>
+  <text x="1002" y="372" class="sans muted" font-size="11">小鱼 · 22:42</text><rect x="1000" y="384" width="235" height="58" rx="14" fill="#f1f4f7"/><text x="1018" y="410" class="sans" font-size="14">我也喜欢这一段</text><text x="1018" y="430" class="sans muted" font-size="10">播放中 · Sunlit Room</text>
+  <rect x="1000" y="486" width="338" height="36" rx="18" fill="#f3f6f8"/><text x="1018" y="509" class="sans muted" font-size="12">显示更早的 8 条动态</text>
+  <rect x="1000" y="548" width="338" height="54" rx="14" fill="#f7faf9" stroke="#c5e0d8"/><text x="1018" y="571" class="sans label" fill="#3c806f">下载选择</text><text x="1018" y="590" class="sans muted" font-size="11">已选 3 首</text><rect x="1255" y="560" width="66" height="30" rx="15" fill="#3c9a85"/><text x="1268" y="580" class="sans" font-size="12" fill="white">下载</text>
+  <rect x="1000" y="626" width="338" height="44" rx="13" fill="#ffffff" stroke="#dfe8e9"/><text x="1018" y="653" class="sans muted" font-size="12">播放音质</text><rect x="1236" y="635" width="84" height="26" rx="8" fill="#eef5f4"/><text x="1252" y="652" class="sans" font-size="11" fill="#317f6b">无损⌄</text>
+  <path class="motion" d="M460,770 C530,820 720,820 820,770"/><text x="500" y="850" class="sans muted" font-size="12">封面切歌时，背景色缓慢交叉溶解</text>
+  <path class="motion" d="M946,370 C900,370 860,370 820,370"/><text x="650" y="360" class="sans muted" font-size="12">歌词随播放进度聚焦</text>
+</svg>

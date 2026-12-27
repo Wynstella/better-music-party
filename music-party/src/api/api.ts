@@ -116,6 +116,9 @@ export interface SearchSong extends Music { album: string; duration: number; }
 export interface DailyRecommendations { date: string; songs: SearchSong[]; }
 export const getNeteaseDailyRecommendations = (signal?: AbortSignal) =>
   visitorRequest<DailyRecommendations>('daily', 'GET', signal);
+export interface PrivateRadarRecommendations { name: string; songs: SearchSong[]; }
+export const getNeteasePrivateRadar = (signal?: AbortSignal) =>
+  visitorRequest<PrivateRadarRecommendations>('radar', 'GET', signal);
 export const getDownloadLibrary = (signal?: AbortSignal) => visitorRequest<{ ids: string[]; tracks: Pick<Music, 'name' | 'artists' | 'album'>[] }>('downloads', 'GET', signal);
 export type DownloadJob = {id:string; name:string; stage:string; error?:string};
 export const downloadJobs = (signal?:AbortSignal) => visitorRequest<DownloadJob[]>('jobs','GET',signal);

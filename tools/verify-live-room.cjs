@@ -171,6 +171,7 @@ async function event(client, target, matches, from = 0) {
 async function enqueue({ page }, duplicate = false) {
   await page.getByRole('button', { name: '点歌', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: '点歌', exact: true });
+  await dialog.getByRole('tab', { name: '搜索歌曲' }).click();
   await dialog.getByRole('textbox', { name: '搜索网易云歌曲' }).fill(trackName);
   await dialog.getByRole('button', { name: '搜索', exact: true }).click();
   const order = dialog.getByRole('button', { name: `点歌 ${trackName}` });

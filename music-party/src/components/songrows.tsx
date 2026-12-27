@@ -9,7 +9,14 @@ import { useDownloadAccess } from './downloadaccess';
 import { catalogOrigin, CatalogOrigin } from './catalogmotion';
 import { QueueOrderError } from '../api/musichub';
 
-export type CatalogTarget = { kind: 'artist' | 'album'; id: string; name: string; origin?: CatalogOrigin };
+export type CatalogTarget = {
+  kind: 'artist' | 'album' | 'playlist';
+  id: string;
+  name: string;
+  origin?: CatalogOrigin;
+  playlistType?: 'daily' | 'radar' | 'custom';
+  apiName?: string;
+};
 export type OpenCatalog = (target: CatalogTarget) => void;
 export const usableId = (id?: string) => Boolean(id && /^[1-9]\d*$/.test(id));
 
