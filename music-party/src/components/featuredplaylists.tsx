@@ -71,9 +71,9 @@ function PlaylistCover({ songs, name, playlistId }: { songs: PreviewSong[]; name
 }
 
 function loadPreview(item: PlaylistCardItem, signal: AbortSignal) {
-  if (item.playlistType === 'daily') return getNeteaseDailyRecommendations(signal).then(result => result.songs);
-  if (item.playlistType === 'radar') return getNeteasePrivateRadar(signal).then(result => result.songs);
-  return getMusicsByPlaylist(item.id, 1, item.apiName, signal);
+  if (item.playlistType === 'daily') return getNeteaseDailyRecommendations(signal).then(result => Array.isArray(result.songs) ? result.songs : []);
+  if (item.playlistType === 'radar') return getNeteasePrivateRadar(signal).then(result => Array.isArray(result.songs) ? result.songs : []);
+  return getMusicsByPlaylist(item.id, 1, item.apiName, signal).then(result => Array.isArray(result) ? result : []);
 }
 
 function PlaylistCard({ item, onOpen }: { item: PlaylistCardItem; onOpen: OpenCatalog }) {

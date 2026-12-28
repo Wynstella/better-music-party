@@ -28,18 +28,23 @@ export const MyPlaylist = ({ enabledApis, apiName, platformError, enqueue, onOpe
     return () => { active = false; };
   }, [apiName, playlists, failedPlatform]);
 
+  const customItems = playlists?.filter(p => !isPrivateRadar(p)).map(p => ({
+    id: p.id,
+    name: p.name,
+    subtitle: apiName === 'NeteaseCloudMusic' ? '我的网易云歌单' : `${apiName}歌单`,
+    playlistType: 'custom' as const,
+    apiName: apiName || '',
+  })) || [];
+  const showLoading = !playlists && apiName !== '' && failedPlatform !== apiName;
+
   return <Stack>
     {platformError ? <Text role="alert">平台列表加载失败，请刷新重试。</Text>
       : apiName === '' ? <Text>请在设置中绑定音乐平台。</Text>
       : apiName && failedPlatform === apiName ? <Button onClick={() => setFailedPlatform('')}>重新加载歌单</Button>
-      : !playlists || !apiName ? <><PlaylistCardGrid items={featuredItems} onOpen={onOpen} /><Stack aria-label="正在加载歌单"><Skeleton height="20px" /><Skeleton height="20px" /></Stack></>
-      : playlists.length === 0 ? <Text>这个平台还没有歌单。</Text>
-      : <PlaylistCardGrid key={apiName} onOpen={onOpen} items={[...featuredItems, ...playlists.filter(p => !isPrivateRadar(p)).map(p => ({
-          id: p.id,
-          name: p.name,
-          subtitle: apiName === 'NeteaseCloudMusic' ? '我的网易云歌单' : `${apiName}歌单`,
-          playlistType: 'custom' as const,
-          apiName,
-        }))]} />}
+      : <>
+        <PlaylistCardGrid items={[...featuredItems, ...customItems]} onOpen={onOpen} />
+        {showLoading && <Stack aria-label="正在加载歌单"><Skeleton height="20px" /><Skeleton height="20px" /></Stack>}
+        {playlists?.length === 0 && <Text>这个平台还没有歌单。</Text>}
+      </>}
   </Stack>;
 };

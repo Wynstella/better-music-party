@@ -663,33 +663,29 @@ async function checkPlaylistWindow(page) {
   await page.getByRole('heading', { name: first.name }).waitFor();
   await page.getByRole('button', { name: '点歌', exact: true }).click();
   await page.getByRole('tab', { name: '我的歌单', selected: true }).waitFor();
-  const list = page.getByText('长歌单', { exact: true });
-  const pane = page.locator('.room-discovery-tabs [role=tabpanel]:not([hidden])');
+  const list = page.getByRole('button', { name: '打开歌单 长歌单', exact: true });
   await list.click();
-  await pane.getByRole('button', { name: '多选', exact: true }).click();
-  const checkbox = page.getByLabel('选择下载 Song10', { exact: true });
-  await checkbox.check({ force: true });
-  const order = page.getByRole('button', { name: '点歌 Song10', exact: true });
+  const catalog = page.locator('.record-window').last();
+  const pane = catalog.locator('.catalog-page[data-kind="playlist"]');
+  await catalog.getByRole('heading', { name: '长歌单', exact: true }).waitFor();
+  await pane.getByText('Song10', { exact: true }).waitFor();
+  const order = pane.getByRole('button', { name: '点歌 Song10', exact: true });
   await order.click();
-  await page.getByText('再点', { exact: true }).waitFor();
+  await pane.getByText('再点', { exact: true }).waitFor();
   await order.evaluate(button => button.blur());
   for (let n = 0; n < 100 && lastPage < 21; n++) {
     await pane.evaluate(el => { el.scrollTop = el.scrollHeight; });
     await sleep(100);
   }
-  await page.getByText('Song209', { exact: true }).waitFor();
-  assert.ok(await pane.locator('li').count() <= 40, 'Offscreen playlist rows are released');
+  await pane.getByText('Song209', { exact: true }).waitFor();
+  assert.ok(lastPage >= 21, `Playlist auto-pagination stopped at page ${lastPage}`);
+  assert.equal(await pane.locator('[data-song-id]').count(), 200, 'All loaded playlist songs remain addressable');
   await pane.evaluate(el => { el.scrollTop = 0; });
   await order.waitFor();
-  assert.ok(await checkbox.isChecked());
   assert.equal((await order.innerText()).trim(), '再点');
-  await list.click();
-  await pane.locator('li').first().waitFor({ state: 'detached' });
-  await list.click();
-  await order.waitFor();
-  assert.ok(await checkbox.isChecked());
-  assert.equal((await order.innerText()).trim(), '再点');
-  console.log('200-track window, collapse, selection and re-order state verified');
+  await catalog.getByRole('button', { name: '关闭音乐详情', exact: true }).click();
+  await catalog.waitFor({ state: 'detached' });
+  console.log('200-track playlist auto-pagination, order state and close transition verified');
 }
 
 async function checkListeningSync(page) {
