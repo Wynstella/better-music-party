@@ -13,7 +13,7 @@ import { HistoryPlaylist } from './historyplaylist';
 import { MovingTabList } from './movingtablist';
 
 function Failure({ message, retry }: { message: string; retry: () => void }) {
-  return <Box role="alert" textAlign="center" p={6}><Text color="red.500" fontSize="sm">{message}</Text><Button mt={3} size="sm" variant="soft" onClick={retry}>重试</Button></Box>;
+  return <Box className="catalog-inline-error" role="alert" textAlign="center" p={6}><Text color="red.500" fontSize="sm">{message}</Text><Button mt={3} size="sm" variant="soft" onClick={retry}>重试</Button></Box>;
 }
 function Loading() { return <Stack py={5} spacing={4}>{[0, 1, 2].map(n => <Skeleton key={n} height="64px" borderRadius="14px" />)}</Stack>; }
 function Description({ text }: { text: string }) {
@@ -392,7 +392,7 @@ export function CatalogBrowser({ target, onClose, enqueue, authenticated, onLogi
   const trigger = (target ?? pages[0])?.origin?.rect;
   return <Modal isOpen={Boolean(target)} onClose={history.length>1 ? back : onClose} onCloseComplete={() => setHistory([])} size="4xl" scrollBehavior="inside" isCentered>
     <WindowOverlay backdropFilter="blur(7px)" bg="blackAlpha.400" />
-    <ModalContent coverOrigin={pages.length===1 && (pages[0]?.kind==='album' || pages[0]?.kind==='playlist')?pages[0].origin:undefined} origin={trigger} className="catalog-modal record-window" mx={{ base: 2, md: 6 }} my={4} h="min(88dvh, 920px)" maxH="calc(100dvh - 32px)" borderRadius="24px" overflow="hidden">
+    <ModalContent data-surface="catalog" data-catalog-kind={current?.kind} coverOrigin={pages.length===1 && (pages[0]?.kind==='album' || pages[0]?.kind==='playlist')?pages[0].origin:undefined} origin={trigger} className="catalog-modal record-window" mx={{ base: 2, md: 6 }} my={4} h="min(88dvh, 920px)" maxH="calc(100dvh - 32px)" borderRadius="24px" overflow="hidden">
       <ModalHeader flexShrink={0} borderBottom="1px solid var(--line)" py={4} pr={14}>
         <Flex align="center" gap={3} minW={0}>
           {history.length > 1 && <Button leftIcon={<ArrowBackIcon />} size="sm" variant="ghost" onClick={back} aria-label="返回上一页">返回</Button>}

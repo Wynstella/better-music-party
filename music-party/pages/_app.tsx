@@ -12,6 +12,7 @@ import "../styles/room-edge-layout.css";
 import "../styles/room-monet.css";
 import "../styles/monet-lyrics.css";
 import "../styles/windows.css";
+import "../styles/ui-polish.css";
 import "../styles/yearbook.css";
 import type { AppProps } from "next/app";
 import { PartyThemeProvider } from '../src/theme';

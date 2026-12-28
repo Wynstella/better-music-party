@@ -67,7 +67,7 @@ export const MusicSelector = ({ enabled, enqueue, onOpen, recent }: { recent:Pla
   const submit = (e: FormEvent) => { e.preventDefault(); if (enabled) void load(keyword.trim(), true); };
 
   return <Box className="room-music-selector">
-    <form onSubmit={submit}>
+    <form className="room-search-form" onSubmit={submit}>
       <Flex gap={2}>
         <InputGroup size="lg">
           <InputLeftElement pointerEvents="none"><SearchIcon color="gray.400" /></InputLeftElement>
@@ -77,7 +77,7 @@ export const MusicSelector = ({ enabled, enqueue, onOpen, recent }: { recent:Pla
         <Button type="submit" size="lg" colorScheme="teal" px={6} isDisabled={!enabled || !keyword.trim()}>搜索</Button>
       </Flex>
     </form>
-    <Flex justify="space-between" mt={4} mb={2} fontSize="xs" color="gray.500">
+    <Flex className="room-search-summary" justify="space-between" mt={4} mb={2} fontSize="xs" color="gray.500">
       <Text>{query ? `搜索「${query}」` : idle?'最近听过':'网易云音乐 · 把喜欢的歌分享给房间'}</Text>
       {songs.length > 0 && <Text>{songs.length} 首结果</Text>}
     </Flex>
@@ -89,7 +89,7 @@ export const MusicSelector = ({ enabled, enqueue, onOpen, recent }: { recent:Pla
         <Text fontWeight="600">{!enabled ? '网易云音乐暂未启用' : query ? '没有找到这首歌' : '下一首，听你的'}</Text>
         <Text fontSize="sm" mt={2} color="gray.500">{query ? '试试缩短关键词，或搜索歌手名字' : '输入歌名或歌手，在结果中直接点歌'}</Text>
       </Box>}
-      {error && <Box role="alert" textAlign="center" py={4}><Text color="red.500" fontSize="sm">{error}</Text><Button mt={2} size="sm" onClick={() => void load(query, offset.current === 0)}>重试</Button></Box>}
+      {error && <Box className="room-inline-error" role="alert" textAlign="center" py={4}><Text color="red.500" fontSize="sm">{error}</Text><Button mt={2} size="sm" onClick={() => void load(query, offset.current === 0)}>重试</Button></Box>}
       <Box ref={sentinel} h="1px" />
       {hasMore && !loading && !error && <Button variant="ghost" w="full" size="sm" onClick={() => void load(query, false)}>加载更多</Button>}
       {!hasMore && songs.length > 0 && !loading && <Text textAlign="center" fontSize="xs" color="gray.500" py={4}>已经到底了 · 换个关键词继续发现</Text>}

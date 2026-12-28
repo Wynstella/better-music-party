@@ -1,4 +1,4 @@
-import { Button, Skeleton, Stack, Text } from '@chakra-ui/react';
+import { Box, Button, SimpleGrid, Skeleton, Stack, Text } from '@chakra-ui/react';
 import { useEffect, useState } from 'react';
 import * as api from '../api/api';
 import { getFeaturedPlaylistItems, PlaylistCardGrid } from './featuredplaylists';
@@ -37,14 +37,16 @@ export const MyPlaylist = ({ enabledApis, apiName, platformError, enqueue, onOpe
   })) || [];
   const showLoading = !playlists && apiName !== '' && failedPlatform !== apiName;
 
-  return <Stack>
+  return <Stack className="my-playlist-panel">
     {platformError ? <Text role="alert">平台列表加载失败，请刷新重试。</Text>
       : apiName === '' ? <Text>请在设置中绑定音乐平台。</Text>
-      : apiName && failedPlatform === apiName ? <Button onClick={() => setFailedPlatform('')}>重新加载歌单</Button>
+      : apiName && failedPlatform === apiName ? <Box className="playlist-load-error" role="alert"><Text>歌单暂时没有加载出来</Text><Button mt={3} onClick={() => setFailedPlatform('')}>重新加载歌单</Button></Box>
       : <>
         <PlaylistCardGrid items={[...featuredItems, ...customItems]} onOpen={onOpen} />
-        {showLoading && <Stack aria-label="正在加载歌单"><Skeleton height="20px" /><Skeleton height="20px" /></Stack>}
-        {playlists?.length === 0 && <Text>这个平台还没有歌单。</Text>}
+        {showLoading && <SimpleGrid className="playlist-card-skeleton-grid" aria-label="正在加载歌单" columns={{ base: 2, md: 3 }} spacing={{ base: 3, md: 5 }}>
+          {[0, 1, 2].map(index => <Box className="playlist-card-skeleton" key={index}><Skeleton aspectRatio={1} borderRadius="14px" /><Skeleton mt={3} h="14px" w="72%" /><Skeleton mt={2} h="11px" w="48%" /></Box>)}
+        </SimpleGrid>}
+        {playlists?.length === 0 && <Text className="playlist-empty-state">这个平台还没有歌单。</Text>}
       </>}
   </Stack>;
 };
