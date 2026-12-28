@@ -640,6 +640,7 @@ html[data-theme="dark"] .chakra-modal__content.party-subwindow .chakra-modal__bo
 /* Fine scrollbars strictly within these windows */
 :is(.room-dock-popover[data-centered="true"], .catalog-modal, .party-subwindow) :is(.soft-scroll, .room-popover-body, .room-list-scroll, .room-search-results, .catalog-page, .chakra-modal__body) {
   scrollbar-width: thin;
+  scrollbar-gutter: stable;
   scrollbar-color: var(--win-thumb) transparent;
 }
 
@@ -690,10 +691,7 @@ html[data-theme="dark"] .chakra-modal__content.party-subwindow .chakra-modal__bo
   }
 }
 .mp-song { display:block; max-width:100%; text-align:inherit; overflow:hidden; text-overflow:ellipsis; white-space:inherit; font:inherit; color:inherit; }
-.mp-song:hover,.mp-chat-links button:hover { text-decoration:underline; text-underline-offset:.18em; }
-.mp-chat-links {display:flex; gap:9px;font-size:10px;opacity:.72}
-.mp-chat-links:not(:has(button:nth-child(3))) {display:none}
-.open-room-chat-entry:is(:hover,:focus-within) .mp-chat-links {display:flex}
+.mp-song:hover { text-decoration:underline; text-underline-offset:.18em; }
 .mp-card {border-left:2px solid currentColor;padding:5px 7px;text-align:left;overflow-wrap:anywhere;background:#ffffff20;border-radius:5px;}
 .party-settings summary {cursor:pointer;font-weight:600;padding:6px 0}
 

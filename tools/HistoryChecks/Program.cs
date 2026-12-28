@@ -401,9 +401,10 @@ using(var writer=new RoomCheckpoints(before,NullLogger<RoomCheckpoints>.Instance
     await writer.StartAsync(default);
     await writer.StopAsync(default);
 }
-var savedRoom = File.ReadAllText(Path.Combine(recoveryRoot,"room-state.json"));
-Check(!savedRoom.Contains("private-audio-token"),"Checkpoint excludes playback URL");
 var snapshotPath=Path.Combine(recoveryRoot,"room-state.json");
+await WaitUntil(()=>File.Exists(snapshotPath));
+var savedRoom = File.ReadAllText(snapshotPath);
+Check(!savedRoom.Contains("private-audio-token"),"Checkpoint excludes playback URL");
 var autoSnapshot=System.Text.Json.Nodes.JsonNode.Parse(savedRoom)!;
 autoSnapshot["Current"]!["EnqueuerId"]="room:autoplay";
 File.WriteAllText(snapshotPath,autoSnapshot.ToJsonString());

@@ -338,6 +338,8 @@ export const MusicPlayer = (props: {
     preserveIntro: () => introPlaybackId.current === playbackId,
     next: nextOutput,
   });
+  const mpvStateRef = useRef(mpv.state);
+  mpvStateRef.current = mpv.state;
   const delay = useDelayProfile(output.leader,mpv.enabled,mpv.preferences.device,mpv.preferences.exclusive);
   delaySeconds.current = delay.ms/1000;
   const livePlayerPosition = (now = performance.now()) => {
@@ -619,10 +621,19 @@ export const MusicPlayer = (props: {
       };
     }
 
+  }, [mpv.enabled, mpv.state, playbackId, props.music?.length]);
+
+  // Keep one UI clock for the lifetime of a playback. The mpv helper reports a
+  // fresh sample every few seconds, so tying this timer to the sample object
+  // repeatedly tears down and recreates it while a song is playing.
+  useEffect(() => {
+    if (!mpv.enabled) return;
     const timer = window.setInterval(() => {
       const tickNow = performance.now();
       const cur = uiClock.current;
       if (cur.playbackId !== playbackId) return;
+      const sample = mpvStateRef.current;
+      const maxDuration = sample.duration || (props.music?.length ?? 0) / 1000;
       const dt = Math.max(0, (tickNow - cur.updatedAt) / 1000);
       const advanced = cur.position + dt * cur.rate;
       const next = maxDuration > 0 ? Math.min(maxDuration, advanced) : advanced;
@@ -631,7 +642,7 @@ export const MusicPlayer = (props: {
       setTime(next);
     }, 120);
     return () => window.clearInterval(timer);
-  }, [mpv.enabled, mpv.state, playbackId, props.music?.length]);
+  }, [mpv.enabled, playbackId, props.music?.length]);
 
   useEffect(() => {
     if (mpv.enabled || !playing) return;

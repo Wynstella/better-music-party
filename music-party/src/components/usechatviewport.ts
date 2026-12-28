@@ -39,6 +39,7 @@ export function useChatViewport(ids: readonly string[]) {
   const followsEnd = useRef(true);
   const frame = useRef<number>();
   const pointer = useRef<{ x: number; y: number }>();
+  const pointerRow = useRef<string>();
   const [focusedId, setFocusedId] = useState<string>();
   const [arrivingId, setArrivingId] = useState<string>();
   const [unread, setUnread] = useState(0);
@@ -104,14 +105,17 @@ export function useChatViewport(ids: readonly string[]) {
     if (pointer.current?.x === x && pointer.current?.y === y) return;
     pointer.current = { x, y };
     const row = (event.target as HTMLElement).closest<HTMLElement>(MESSAGE_ROW);
-    if (row) {
+    const rowId = row?.dataset.chatId;
+    if (rowId && pointerRow.current !== rowId) {
+      pointerRow.current = rowId;
       cancelScrollFrame();
-      setFocusedId(row.dataset.chatId);
+      setFocusedId(rowId);
     }
   };
 
   function onPointerLeave() {
     pointer.current = undefined;
+    pointerRow.current = undefined;
     const keyboardId = keyboardMessage(scrollRef.current);
     if (keyboardId) setFocusedId(keyboardId);
     else updateScrollFocus();

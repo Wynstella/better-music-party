@@ -163,7 +163,28 @@ export default function Home() {
         currentPlaybackId.current = nextPlaybackId;
         currentSongId.current = music.id;
         setSrc(music.url);
-        setNowPlaying({ music, enqueuer });
+        setNowPlaying(current => {
+          const previous = current?.music;
+          if (!current || !previous) return { music, enqueuer };
+          const sameTrack = current
+            && previous.playbackId === nextPlaybackId
+            && previous.id === music.id
+            && previous.url === music.url
+            && previous.startAt === music.startAt
+            && previous.name === music.name
+            && previous.album === music.album
+            && previous.coverUrl === music.coverUrl
+            && previous.length === music.length
+            && previous.serviceName === music.serviceName
+            && previous.artists.join('\0') === music.artists.join('\0')
+            && previous.lyrics === music.lyrics
+            && previous.translatedLyrics === music.translatedLyrics
+            && previous.romanLyrics === music.romanLyrics
+            && previous.wordLyrics === music.wordLyrics
+            && previous.overlapSeconds === music.overlapSeconds
+            && current.enqueuer === enqueuer;
+          return sameTrack ? current : { music, enqueuer };
+        });
         setRoomStart(Date.now() - seconds*1000);
         setPlaytime(seconds);
         setSyncVersion(value => value + 1);
@@ -189,7 +210,13 @@ export default function Home() {
         if (notices.length) setOrderNotices(current => [...current.filter(notice => notice.expiresAt > now), ...notices].slice(-4));
         if (chatEvents.length) setMessages(current => {
           const entries = new Map(current.map(entry => [entry.id, entry]));
-          chatEvents.forEach(entry => entries.set(entry.id, entry));
+          let changed = false;
+          chatEvents.forEach(entry => {
+            const previous = entries.get(entry.id);
+            if (!previous || previous !== entry) changed = true;
+            entries.set(entry.id, entry);
+          });
+          if (!changed) return current;
           return Array.from(entries.values()).sort((a, b) => a.sentAt.localeCompare(b.sentAt) || a.sequence - b.sequence).slice(-100);
         });
       },
@@ -282,7 +309,15 @@ export default function Home() {
       pending = true;
       try {
         const members = await conn.current.getOnlineUsers();
-        if (!cancelled) setOnlineUsers(members);
+        if (!cancelled) setOnlineUsers(current => {
+          if (current.length === members.length && current.every((member, index) => {
+            const next = members[index];
+            return next && member.id === next.id && member.name === next.name
+              && member.listeningSeconds === next.listeningSeconds
+              && JSON.stringify(member.sessionIds) === JSON.stringify(next.sessionIds);
+          })) return current;
+          return members;
+        });
         await conn.current.refreshRoomPermissions();
       } catch { /* Keep the last roster during a reconnect. */ }
       finally { pending = false; }

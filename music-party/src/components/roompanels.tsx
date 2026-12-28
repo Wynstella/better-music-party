@@ -2,7 +2,7 @@ import {RequestText} from './today';
 import {openSong} from './studio';
 import { ArrowForwardIcon } from '@chakra-ui/icons';
 import { Avatar, AvatarBadge, Box, Button, Flex, IconButton, Input, Stack, TabPanel, TabPanels, Tabs, Text, Tooltip } from '@chakra-ui/react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Music, MusicOrderAction, PlayedSong, RoomEvent, RoomMember } from '../api/musichub';
 import { MusicQueue } from './musicqueue';
 import { PlaybackHistory } from './playbackhistory';
@@ -119,6 +119,17 @@ function chatTimeline(messages: ChatMessage[]) {
   return blocks;
 }
 
+type MentionState = { start: number; end: number; query: string };
+
+function mentionAtCursor(value: string, cursor: number): MentionState | null {
+  const before = value.slice(0, cursor);
+  const at = before.lastIndexOf('@');
+  if (at < 0 || (at > 0 && !/\s/.test(before[at - 1]))) return null;
+  const query = before.slice(at + 1);
+  if (/[@\s]/.test(query)) return null;
+  return { start: at, end: cursor, query };
+}
+
 export function RoomChat({ users,play,openCatalog,song,messages, userId, draft, onDraft, send, sending, fadeAfterMs = 60_000 }: {
   users: RoomMember[]; play:(id:string)=>void; openCatalog:OpenCatalog; song?:Music;
   messages: ChatMessage[];
@@ -133,6 +144,47 @@ export function RoomChat({ users,play,openCatalog,song,messages, userId, draft, 
   const chatIds = useMemo(() => messages.filter(message => message.kind === 'chat').map(message => message.id), [messages]);
   const timeline = useMemo(() => chatTimeline(messages), [messages]);
   const { scrollRef, focusedId, arrivingId, unread, onScroll, onPointerMove, onPointerLeave, onFocusCapture, onBlurCapture, followLatest } = useChatViewport(chatIds);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const mentionRootRef = useRef<HTMLDivElement>(null);
+  const mentionId = `room-chat-mentions-${useId().replace(/:/g, '')}`;
+  const [mention, setMention] = useState<MentionState | null>(null);
+  const [mentionIndex, setMentionIndex] = useState(0);
+  const mentionUsers = useMemo(() => {
+    if (!mention) return [];
+    const query = mention.query.toLocaleLowerCase();
+    return users.filter(user => user.name.toLocaleLowerCase().includes(query)).slice(0, 8);
+  }, [mention, users]);
+
+  useEffect(() => {
+    setMentionIndex(index => Math.min(index, Math.max(0, mentionUsers.length - 1)));
+  }, [mentionUsers.length]);
+  useEffect(() => {
+    if (!draft) setMention(null);
+  }, [draft]);
+
+  const refreshMention = useCallback((value: string, cursor: number) => {
+    const next = mentionAtCursor(value, cursor);
+    setMention(next);
+    if (!next) setMentionIndex(0);
+  }, []);
+  const updateDraft = useCallback((value: string, cursor = value.length) => {
+    onDraft(value);
+    refreshMention(value, cursor);
+  }, [onDraft, refreshMention]);
+  const insertMention = useCallback((member: RoomMember) => {
+    const input = inputRef.current;
+    const cursor = input?.selectionStart ?? draft.length;
+    const state = mentionAtCursor(draft, cursor) ?? mention;
+    if (!state) return;
+    const text = `@${member.name} `;
+    const value = `${draft.slice(0, state.start)}${text}${draft.slice(state.end)}`;
+    const nextCursor = state.start + text.length;
+    updateDraft(value, nextCursor);
+    window.setTimeout(() => {
+      input?.focus();
+      input?.setSelectionRange(nextCursor, nextCursor);
+    }, 0);
+  }, [draft, mention, updateDraft]);
 
   return <div className="open-room-chat">
     <div className="open-room-chat-viewport">
@@ -144,20 +196,23 @@ export function RoomChat({ users,play,openCatalog,song,messages, userId, draft, 
           if (message.kind !== 'chat') return <ActivityRun key={message.id} events={events} isExpired={isExpired} />;
 
           const card=message.content?.match(/^\[(song|artist|album)\/(\d{1,20})\] (.+)$/);
-          const reply=()=>{onDraft('@'+message.name+' 「'+(message.content??'').slice(0,52)+'」 ');document.querySelector<HTMLInputElement>('[aria-label="聊天消息"]')?.focus()};
+          const reply=()=>{const value='@'+message.name+' 「'+(message.content??'').slice(0,52)+'」 ';updateDraft(value);inputRef.current?.focus()};
           const react=()=>window.dispatchEvent(new CustomEvent('mp-react',{detail:message.id}));
-          return <Tooltip key={message.id} label={message.songName && `发送时播放《${message.songName}》`} openDelay={200} placement="left" hasArrow>
-            <Box as="article" onDoubleClick={react} className="open-room-chat-entry" tabIndex={0}
+          const entry = <Box as="article" onDoubleClick={react} className="open-room-chat-entry" tabIndex={0}
               data-expired={isExpired(message.sentAt) || undefined} data-chat-id={message.id} data-event-id={message.id} data-kind="chat" data-playing-song={message.songName || undefined}
               data-focused={message.id === focusedId || undefined} data-arriving={message.id === arrivingId || undefined}>
               <div className="open-room-chat-meta">
                 <span>{userId && message.userId === userId ? '我' : message.name}</span>
                 <time dateTime={message.sentAt}>{messageTime(message.sentAt)}</time>
               </div>
-              {card?<Flex align="center" gap={1} wrap="wrap"><button className="mp-card" onClick={()=>card[1]==='song'?openSong(card[2]):openCatalog({kind:card[1] as 'album'|'artist',id:card[2],name:card[3]})}>{card[1]==='song'?'♫':card[1]==='album'?'专辑':'歌手'} · {card[3]}</button>{card[1]==='song'&&<button onClick={()=>play(card[2])}><RequestText id={card[2]}/></button>}</Flex>:<p className="open-room-chat-text">{message.content}</p>}
-              <span className="mp-chat-links"><button onClick={reply}>引用</button>{message.songId&&/^\d+$/.test(message.songId)&&<button onClick={()=>openSong(message.songId!)}>当时歌曲</button>} {!!message.reactions&&<button onClick={react}>👍 {message.reactions}</button>}</span>
-            </Box>
-          </Tooltip>;
+              <div className="open-room-chat-body">
+                {card?<Flex align="center" gap={1} wrap="wrap"><button className="mp-card" onClick={()=>card[1]==='song'?openSong(card[2]):openCatalog({kind:card[1] as 'album'|'artist',id:card[2],name:card[3]})}>{card[1]==='song'?'♫':card[1]==='album'?'专辑':'歌手'} · {card[3]}</button>{card[1]==='song'&&<button onClick={()=>play(card[2])}><RequestText id={card[2]}/></button>}</Flex>:<p className="open-room-chat-text">{message.content}</p>}
+              </div>
+              <div className="mp-chat-links" aria-label="消息操作"><button type="button" onClick={reply}>引用</button>{message.songId&&/^\d+$/.test(message.songId)&&<button type="button" onClick={()=>openSong(message.songId!)}>当时歌曲</button>} {!!message.reactions&&<button type="button" onClick={react}>👍 {message.reactions}</button>}</div>
+            </Box>;
+          return message.songName
+            ? <Tooltip key={message.id} label={`发送时播放《${message.songName}》`} openDelay={200} placement="left" hasArrow>{entry}</Tooltip>
+            : <Fragment key={message.id}>{entry}</Fragment>;
         })}
       </Box>
       {unread > 0 && <Button size="sm" variant="ghost" className="room-glass-button room-chat-unread" onClick={followLatest}>
@@ -167,9 +222,38 @@ export function RoomChat({ users,play,openCatalog,song,messages, userId, draft, 
     <form className="open-room-chat-form" onSubmit={event => { event.preventDefault(); send(); }}>
       <button type="button" disabled={!song} title="插入当前歌曲时间" aria-label="插入时间戳" onClick={()=>{
         const sec=Math.floor(Number(document.querySelector('[aria-label="房间播放进度"]')?.getAttribute('aria-valuenow'))||0);
-        onDraft((Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+' '+(song?'《'+song.name+'》 ':'')+draft).slice(0,500))}}>◷</button>
-      <Input list="mp-mentions" size="sm" aria-label="聊天消息" placeholder="聊聊这首歌…" value={draft} maxLength={500} onChange={event => onDraft(event.target.value)} />
-      <datalist id="mp-mentions">{users.map(u=><option key={u.id} value={'@'+u.name+' '}/>)}</datalist>
+        updateDraft((Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+' '+(song?'《'+song.name+'》 ':'')+draft).slice(0,500))}}>◷</button>
+      <div className="chat-compose-field" ref={mentionRootRef}>
+        <Input ref={inputRef} size="sm" aria-label="聊天消息" placeholder="聊聊这首歌…" value={draft} maxLength={500}
+          role="combobox" aria-autocomplete="list" aria-expanded={Boolean(mention)}
+          aria-controls={mention ? mentionId : undefined}
+          aria-activedescendant={mention && mentionUsers.length ? `${mentionId}-${mentionIndex}` : undefined}
+          onChange={event => {
+            const value = event.target.value;
+            onDraft(value);
+            refreshMention(value, event.target.selectionStart ?? value.length);
+          }}
+          onSelect={event => refreshMention(event.currentTarget.value, event.currentTarget.selectionStart ?? event.currentTarget.value.length)}
+          onKeyDown={event => {
+            if (mention && mentionUsers.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+              event.preventDefault();
+              setMentionIndex(index => (index + (event.key === 'ArrowDown' ? 1 : mentionUsers.length - 1)) % mentionUsers.length);
+            } else if (mention && mentionUsers.length && (event.key === 'Enter' || event.key === 'Tab')) {
+              event.preventDefault();
+              insertMention(mentionUsers[mentionIndex]);
+            } else if (event.key === 'Escape' && mention) {
+              event.preventDefault();
+              setMention(null);
+            }
+          }}
+          onBlur={event => {
+            if (!mentionRootRef.current?.contains(event.relatedTarget)) window.setTimeout(() => setMention(null), 0);
+          }} />
+        {mention && <div className="room-chat-mentions" id={mentionId} role="listbox" aria-label="提及成员">
+          {mentionUsers.length ? mentionUsers.map((member, index) => <button type="button" role="option" id={`${mentionId}-${index}`} aria-selected={index === mentionIndex} key={member.id}
+            onMouseDown={event => { event.preventDefault(); insertMention(member); }}><Avatar size="xs" name={member.name} /><span>{member.name}</span></button>) : <Text className="room-chat-mentions-empty">没有匹配的成员</Text>}
+        </div>}
+      </div>
       <IconButton size="sm" variant="ghost" className="room-glass-button" aria-label="发送消息" type="submit"
         icon={<ArrowForwardIcon />} isLoading={sending} isDisabled={!draft.trim()} />
     </form>

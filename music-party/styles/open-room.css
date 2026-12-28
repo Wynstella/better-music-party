@@ -206,6 +206,7 @@ html[data-theme=dark] .open-room-lyrics .lyric-stage {
   height: 100%;
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-gutter: stable;
   scrollbar-color: var(--room-line) transparent;
   padding: 3px 10px 5px 4px;
 }
@@ -213,8 +214,9 @@ html[data-theme=dark] .open-room-lyrics .lyric-stage {
   padding: 8px 4px;
   border-radius: 6px;
   color: var(--room-quiet);
-  transition: color 150ms ease, transform 185ms cubic-bezier(.22,1,.36,1);
+  transition: color 150ms ease, transform 185ms cubic-bezier(.22,1,.36,1), background-color 150ms ease;
 }
+.open-room-chat-entry:hover { background: color-mix(in srgb, var(--room-ink) 4%, transparent); }
 .open-room-chat-entry[data-focused=true] { color: var(--room-ink); transform: translateX(3px); }
 .open-room-chat-entry[data-focused=true] .open-room-chat-text { text-shadow: 0 0 12px var(--room-glow), 0 0 1px currentColor; }
 .open-room-chat-entry[data-arriving=true] { animation: open-room-message-in 220ms cubic-bezier(.22,1,.36,1); }
@@ -227,6 +229,75 @@ html[data-theme=dark] .open-room-lyrics .lyric-stage {
 .open-room-chat-meta span { min-width: 0; overflow-wrap: anywhere; }
 .open-room-chat-meta time { flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .open-room-chat-text { font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.open-room-chat-body { min-width: 0; }
+.mp-chat-links {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+  margin-top: 2px;
+  font-size: 11px;
+  opacity: .68;
+  transform: translateY(2px);
+  transition: opacity 150ms ease, transform 150ms ease;
+}
+.mp-chat-links button {
+  min-height: 22px;
+  padding: 2px 6px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  color: var(--room-quiet);
+  background: transparent;
+  font: inherit;
+  white-space: nowrap;
+}
+.mp-chat-links button:hover,
+.mp-chat-links button:focus-visible {
+  color: var(--room-ink);
+  border-color: var(--room-line);
+  background: color-mix(in srgb, var(--room-ink) 6%, transparent);
+}
+.mp-chat-links button:active,
+.room-chat-mentions button:active { transform: scale(.97); }
+.open-room-chat-entry:is(:hover, :focus-within) .mp-chat-links { opacity: 1; transform: translateY(0); }
+.chat-compose-field { position: relative; flex: 1 1 auto; min-width: 0; }
+.room-chat-mentions {
+  position: absolute;
+  z-index: 12;
+  inset-inline: 0;
+  bottom: calc(100% + 8px);
+  display: grid;
+  gap: 3px;
+  max-height: min(280px, 38dvh);
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--room-line);
+  border-radius: 14px;
+  color: var(--room-ink);
+  background: var(--room-glass);
+  box-shadow: 0 14px 36px rgba(6, 29, 48, .2);
+  backdrop-filter: blur(16px) saturate(125%);
+  scrollbar-gutter: stable;
+  animation: room-mention-in 140ms cubic-bezier(.22,1,.36,1);
+}
+.room-chat-mentions button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 9px;
+  color: inherit;
+  background: transparent;
+  text-align: start;
+  font: inherit;
+}
+.room-chat-mentions button:hover,
+.room-chat-mentions button[aria-selected="true"] { background: color-mix(in srgb, var(--room-ink) 8%, transparent); }
+.room-chat-mentions-empty { padding: 7px 9px; color: var(--room-quiet); font-size: 12px; }
+@keyframes room-mention-in { from { opacity: 0; transform: translateY(4px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .open-room-chat-log .room-activity { text-align: start; color: var(--room-quiet); margin: 8px 4px; }
 .open-room-chat-log .room-empty-chat { color: var(--room-quiet); font-size: 13px; margin: 12px 4px; }
 .open-room-chat .room-chat-unread.chakra-button { position: absolute; inset-inline-end: 12px; bottom: 3px; }
@@ -405,6 +476,15 @@ html[data-theme=dark] .concert .main-play-button.chakra-button { color: #112635;
 @media (pointer: coarse) {
   .open-room .room-glass-button.chakra-button, .open-room-dock-actions .room-glass-button.chakra-button { min-width: 40px; min-height: 42px; }
   .open-room-chat-form .chakra-input { font-size: 16px; }
+}
+
+@media (max-width: 560px) {
+  .mp-chat-links { justify-content: flex-start; opacity: .9; transform: none; }
+  .room-chat-mentions { max-height: min(240px, 34dvh); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mp-chat-links, .room-chat-mentions { animation: none; transition: none; transform: none; }
 }
 
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {

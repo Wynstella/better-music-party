@@ -88,14 +88,26 @@ public sealed class RoomCheckpoints : BackgroundService
     private readonly ILogger<RoomCheckpoints> logger;
     public RoomCheckpoints(MusicBroadcaster room, ILogger<RoomCheckpoints> logger)
     { this.room=room; this.logger=logger; }
+    private void Save()
+    {
+        try { room.SaveCheckpoint(); }
+        catch(Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        { logger.LogWarning("Room checkpoint not saved. Retrying."); }
+    }
+    public override Task StartAsync(CancellationToken cancellationToken)
+    {
+        // BackgroundService may be stopped before its ExecuteAsync body gets a
+        // chance to run. Save synchronously so the host always has a checkpoint
+        // after the service has started.
+        Save();
+        return base.StartAsync(cancellationToken);
+    }
     protected override async Task ExecuteAsync(CancellationToken token)
     {
-        void Save()
-        {
-            try { room.SaveCheckpoint(); }
-            catch(Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-            { logger.LogWarning("Room checkpoint not saved. Retrying."); }
-        }
+        // Persist an initial snapshot before waiting for the periodic timer. This
+        // makes service startup deterministic and gives recovery a usable file
+        // even when the host is stopped during the first timer interval.
+        Save();
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         try { while(await timer.WaitForNextTickAsync(token)) Save(); }
         finally { Save(); }
