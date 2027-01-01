@@ -17,14 +17,17 @@ public class MusicHub : Microsoft.AspNetCore.SignalR.Hub
     private readonly RoomTimeline _timeline;
     private readonly ListeningTotals _listening;
     private readonly IEnumerable<IMusicApi> _musicApis;
+    private readonly LocalTracks? _localTracks;
     private readonly MusicBroadcaster _musicBroadcaster;
     private readonly UserManager _userManager;
     private readonly ILogger<MusicHub> _logger;
 
     public MusicHub(IEnumerable<IMusicApi> musicApis, MusicBroadcaster musicBroadcaster,
         UserManager userManager,
-        ILogger<MusicHub> logger, RoomTimeline timeline, ListeningTotals listening, NeteaseListeningSync? sync = null)
+        ILogger<MusicHub> logger, RoomTimeline timeline, ListeningTotals listening, NeteaseListeningSync? sync = null,
+        LocalTracks? localTracks = null)
     {
+        _localTracks = localTracks;
         _sync = sync;
         _musicApis = musicApis;
         _musicBroadcaster = musicBroadcaster;
@@ -125,6 +128,18 @@ public class MusicHub : Microsoft.AspNetCore.SignalR.Hub
     {
         if (string.IsNullOrWhiteSpace(id) || id.Length > 128 || id.Any(char.IsControl))
             throw new HubException("歌曲编号无效。");
+        if (apiName == LocalTracks.Name && _localTracks is { } local)
+        {
+            // Only replay media already listed in this room's playback history.
+            return _musicBroadcaster.EnqueueMusic(async token =>
+            {
+                var history = await _musicBroadcaster.GetPlaybackHistory();
+                if (!history.Entries.Any(e => e.ServiceName == LocalTracks.Name && e.Music.Id == id))
+                    throw new HubException("这首歌已不在播放历史中。");
+                var track = await local.ReadAsync(id, token);
+                return track.Music with { DurationMs = track.Duration };
+            }, apiName, Actor, Context.ConnectionAborted);
+        }
         if (!_musicApis.TryGetMusicApi(apiName, out var api))
             throw new HubException("该音乐平台暂不可用。");
         return _musicBroadcaster.EnqueueMusic(token => api!.GetMusicByIdAsync(id, token), apiName,

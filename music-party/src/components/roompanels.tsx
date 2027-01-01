@@ -20,7 +20,7 @@ export function listeningDuration(seconds?: number) {
 
 const avatarColors = ['#e2f0ed', '#e9e5fa', '#fbe9df', '#e0ebf7'];
 export function Members({ users, current }: { users: RoomMember[]; current?: Music }) {
-  return <Stack spacing={5} maxH="66dvh" overflowY="auto" className="soft-scroll room-members-list" data-empty={!users.length || undefined} pt="2px" pb="6px" pr="4px">
+  return <Stack spacing={5} maxH="66dvh" overflowY="auto" className="soft-scroll" pt="2px" pb="6px" pr="4px">
     {users.map((user, index) => <Tooltip key={user.id} label={`${user.name} · 在线${current ? ` / 房间正在播放 ${current.name}` : ''}`} placement="right">
       <Flex align="center" gap={3}>
         <Avatar name={user.name} size="md" bg={avatarColors[index % avatarColors.length]} color="#364d57"><AvatarBadge boxSize="12px" bg="#00c48c" /></Avatar>
@@ -30,7 +30,7 @@ export function Members({ users, current }: { users: RoomMember[]; current?: Mus
         </Box>
       </Flex>
     </Tooltip>)}
-    {!users.length && <Text className="room-members-empty" fontSize="sm" color="gray.500">房间里暂时没有其他人</Text>}
+    {!users.length && <Text fontSize="sm" color="gray.500">房间里暂时没有其他人</Text>}
   </Stack>;
 }
 
@@ -304,7 +304,7 @@ export function RoomChat({ users,play,openCatalog,song,messages, userId, draft, 
 }
 
 export function RoomPlaybackLists({ discover, seconds, replay, queue, start, paused, current, top, move, remove, history, onOpen }: {
-  discover:()=>void; seconds:number; replay: (id:string)=>Promise<void>;
+  discover:()=>void; seconds:number; replay: (id:string, service:string)=>Promise<void>;
   queue: MusicOrderAction[]; start?: number; paused: boolean;
   current?: Music;
   top: (id: string) => void;

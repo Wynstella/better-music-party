@@ -42,7 +42,7 @@ public sealed class LocalTracks : IMusicApi
         string Lyrics, string TranslatedLyrics, string WordLyrics, string RomanLyrics = "");
 
     public async Task<bool> TryEnqueueAsync(Stream body, string filename, string? lyrics, string userId, MusicBroadcaster room,
-        CancellationToken cancellationToken, LibraryIndex.Track? indexed=null,LyricCare.Candidate? rich=null)
+        CancellationToken cancellationToken, LibraryIndex.Track? indexed=null,LyricCare.Candidate? rich=null, Music? matchedSong=null)
     {
         var extension = Path.GetExtension(filename).ToLowerInvariant();
         if (!Formats.ContainsKey(extension))
@@ -61,6 +61,22 @@ public sealed class LocalTracks : IMusicApi
 
             var entry = await ReadTagsAsync(audio, filename, id, extension, cancellationToken);
             if(indexed!=null)entry=entry with{Music=entry.Music with{Name=indexed.Name,Artists=indexed.Artists,Album=indexed.Album}};
+            if (matchedSong is not null)
+            {
+                entry = entry with
+                {
+                    Music = entry.Music with
+                    {
+                        Name = matchedSong.Name,
+                        Artists = matchedSong.Artists,
+                        Album = matchedSong.Album.Length > 0 ? matchedSong.Album : entry.Music.Album,
+                        CoverUrl = matchedSong.CoverUrl ?? entry.Music.CoverUrl,
+                        ArtistRefs = matchedSong.ArtistRefs,
+                        AlbumId = matchedSong.AlbumId,
+                        MatchedNeteaseId = matchedSong.Id,
+                    }
+                };
+            }
             if (indexed?.Extra is {} extra)
             {
                 if (entry.CoverType is null && extra.ArtFile is {} art && File.Exists(art))
@@ -212,8 +228,14 @@ public sealed class LocalTracks : IMusicApi
             var match = candidates[0].Song;
             entry = entry with { Music = original with
             {
-                CoverUrl = original.CoverUrl ?? match.CoverUrl,
-                Album = original.Album.Length > 0 ? original.Album : CleanTag(match.Album, 200)
+                // A confirmed catalog match is the source of truth for
+                // playback metadata. The audio file itself remains local.
+                CoverUrl = match.CoverUrl ?? original.CoverUrl,
+                Artists = match.Artists.Length > 0 ? match.Artists : original.Artists,
+                ArtistRefs = match.ArtistRefs,
+                AlbumId = match.AlbumId,
+                Album = CleanTag(match.Album, 200),
+                MatchedNeteaseId = match.Id
             } };
             var lyrics = await _netease.GetLyricsAsync(match.Id, token);
             return entry with

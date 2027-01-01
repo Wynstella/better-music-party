@@ -226,5 +226,6 @@ export interface Music {
   artistRefs?: ArtistReference[];
   albumId?: string;
   album?: string;
+  matchedNeteaseId?: string;
   startAt?: string;
 }

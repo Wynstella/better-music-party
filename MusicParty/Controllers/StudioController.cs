@@ -72,7 +72,7 @@ public sealed class StudioController : ControllerBase
         Response.Headers.CacheControl="private,no-store";
         if(!CanBrowse)return Forbid();
         return Ok(new { lib.Scanning, tracks=lib.Tracks.Select(t=>new {
-            t.Id,t.Name,t.Artists,t.Album,t.Folder,t.Format,t.Bits,t.Rate,t.Kbps,t.Seconds,t.HasCover
+            t.Id,t.Name,t.Artists,t.Album,t.Folder,t.Format,t.Bits,t.Rate,t.Kbps,t.Seconds,t.HasCover,t.CloudId
         }) });
     }
     [HttpGet("recordings")]
@@ -124,6 +124,40 @@ public sealed class StudioController : ControllerBase
         if(lib.Art(id) is not {Length:>2} bytes)return NotFound();
         return File(bytes,bytes[0]==137?"image/png":"image/jpeg");
     }
+    [HttpGet("metadata/{id}")]
+    public async Task<IActionResult> Metadata(string id,CancellationToken ct,[FromServices]LibraryMetadata metadata)
+    {
+        Response.Headers.CacheControl="private,no-store";
+        if(!CanBrowse)return Forbid();
+        if(api==null||lib.Tracks.FirstOrDefault(t=>t.Id==id) is not {} track)return NotFound();
+        if(track.CloudId is not { } cloudId || !Valid(cloudId))
+        {
+            if(track.Extra?.RetryAfter > DateTime.UtcNow)return NotFound();
+            try
+            {
+                using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(TimeSpan.FromSeconds(9));
+                await metadata.EnsureMatched(track,api,timeout.Token);
+                track=lib.Tracks.FirstOrDefault(t=>t.Id==id) ?? track;
+                cloudId=track.CloudId;
+            }
+            catch(Exception)when(!ct.IsCancellationRequested) { return StatusCode(502); }
+        }
+        if(cloudId is null || !Valid(cloudId))return NotFound();
+        try
+        {
+            var song=await api.GetMusicByIdAsync(cloudId,ct);
+            string? artistCoverUrl=null;
+            var artistId=song.ArtistRefs.FirstOrDefault(x=>Valid(x.Id))?.Id;
+            if(artistId is not null)
+            {
+                try { artistCoverUrl=(await api.GetArtistAsync(artistId,ct)).CoverUrl; }
+                catch(Exception)when(!ct.IsCancellationRequested){}
+            }
+            return Ok(new { localId=id, song, artistCoverUrl });
+        }
+        catch(Exception)when(!ct.IsCancellationRequested){return StatusCode(502);}
+    }
     [HttpGet("suggest/{id}")] public async Task<IActionResult> Suggest(string id,CancellationToken ct)
     {
         if(!owner)return Forbid();
@@ -142,15 +176,47 @@ public sealed class StudioController : ControllerBase
         if(!post||!owner)return Forbid();
         return meta.Name.Length+meta.Artist.Length+meta.Album.Length<=500 && lib.Tags(id,meta.Name,meta.Artist,meta.Album)?Ok():BadRequest();
     }
-    [HttpPost("play/{id}")]public async Task<IActionResult> Play(string id,CancellationToken ct)
+    [HttpPost("play/{id}")]public async Task<IActionResult> Play(string id,CancellationToken ct,[FromServices]LibraryMetadata metadata)
     {
         if(!post||!CanBrowse||(!owner&&db.Restricted(actor,"order")))return Forbid();
         if(lib.Tracks.FirstOrDefault(t=>t.Id==id) is not {} track || lib.Resolve(id) is not {} path)return NotFound();
+        if(api!=null && track.CloudId is null && track.Extra?.RetryAfter <= DateTime.UtcNow)
+        {
+            try
+            {
+                using var timeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+                timeout.CancelAfter(TimeSpan.FromSeconds(9));
+                await metadata.EnsureMatched(track,api,timeout.Token);
+                track=lib.Tracks.FirstOrDefault(t=>t.Id==id) ?? track;
+            }
+            catch(Exception)when(!ct.IsCancellationRequested) { }
+        }
         try{
             await using var file=System.IO.File.OpenRead(path);
 
             var text=lib.Sidecar(id);
-            return await local.TryEnqueueAsync(file,Path.GetFileName(path),text,actor,room,ct,track,lib.DetailedLyrics(id,text))?Ok():Conflict();
+            var rich=lib.DetailedLyrics(id,text);
+            Music? matchedSong=null;
+            if(api!=null&&track.CloudId is { } cloudId&&Valid(cloudId))
+            {
+                try
+                {
+                    using var metadataTimeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    metadataTimeout.CancelAfter(TimeSpan.FromSeconds(4));
+                    matchedSong=await api.GetMusicByIdAsync(cloudId,metadataTimeout.Token);
+                }
+                catch(Exception)when(!ct.IsCancellationRequested){}
+                try
+                {
+                    using var lyricsTimeout=CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    lyricsTimeout.CancelAfter(TimeSpan.FromSeconds(4));
+                    var lyrics=await api.GetLyricsAsync(cloudId,lyricsTimeout.Token);
+                    if(LibraryIndex.HasContent(lyrics))
+                        rich=new LyricCare.Candidate(new FileInfo(path).Length,cloudId,lyrics.Original,lyrics.Translated,lyrics.Roman,lyrics.WordByWord);
+                }
+                catch(Exception)when(!ct.IsCancellationRequested){}
+            }
+            return await local.TryEnqueueAsync(file,Path.GetFileName(path),text,actor,room,ct,track,rich,matchedSong)?Ok():Conflict();
         }catch(Exception e)when(e is IOException or InvalidDataException or HubException){return BadRequest(new{message="无法加入待播，请检查文件与队列容量"});}
     }
     private static bool Valid(string id)=>id.Length is >0 and <=20 && id.All(char.IsAsciiDigit);

@@ -12,7 +12,8 @@ public sealed class TrackVisuals
     private readonly SemaphoreSlim _slot=new(1,1);
     private readonly string _exe;
     private readonly ListeningReports? _reports;
-    public TrackVisuals(IConfiguration config,ListeningReports? reports=null) { _exe=config["VisualFFmpeg"] ?? "ffmpeg.exe"; _reports=reports; }
+    private readonly LocalTracks? _local;
+    public TrackVisuals(IConfiguration config,ListeningReports? reports=null,LocalTracks? local=null) { _exe=config["VisualFFmpeg"] ?? "ffmpeg.exe"; _reports=reports; _local=local; }
     public Task<object> Get(PlayableMusic track,string kind,NeteaseCloudMusicApi? api)
     {
         lock (_tasks)
@@ -30,13 +31,10 @@ public sealed class TrackVisuals
         try
         {
             if(kind=="cover" && api!=null) return new {url=await api.DynamicCover(track.Id,ct)};
-            if(kind!="audio" || track.Length is <=0 or >1200000 || !Uri.TryCreate(track.Url,UriKind.Absolute,out var uri)
-                || uri.Scheme!="https" || !uri.IsDefaultPort || !uri.Host.EndsWith(".music.126.net",StringComparison.OrdinalIgnoreCase)) return new {};
+            if(kind!="audio" || track.Length is <=0 or >1200000) return new {};
             await _slot.WaitAsync(ct);
             try
             {
-                using var response=await Client.GetAsync(uri,HttpCompletionOption.ResponseHeadersRead,ct);
-                if(!response.IsSuccessStatusCode || response.Content.Headers.ContentLength is not (>0 and <=160000000)) return new {};
                 using var process=Process.Start(new ProcessStartInfo(_exe,
                     "-hide_banner -loglevel quiet -protocol_whitelist pipe -threads 1 -i pipe:0 -vn -t 1200 -ac 1 -ar 4000 -f s16le pipe:1")
                     {UseShellExecute=false,CreateNoWindow=true,RedirectStandardInput=true,RedirectStandardOutput=true})!;
@@ -44,7 +42,21 @@ public sealed class TrackVisuals
                 {
                     using var pcm=new MemoryStream();
                     var read=process.StandardOutput.BaseStream.CopyToAsync(pcm,ct);
-                    await response.Content.CopyToAsync(process.StandardInput.BaseStream,ct);
+                    if (track.ServiceName == LocalTracks.Name)
+                    {
+                        if (_local is null) return new {};
+                        var entry=await _local.ReadAsync(track.Id,ct);
+                        await using var media=_local.OpenMedia(entry,false).Stream;
+                        await media.CopyToAsync(process.StandardInput.BaseStream,ct);
+                    }
+                    else
+                    {
+                        if(!Uri.TryCreate(track.Url,UriKind.Absolute,out var uri)
+                            || uri.Scheme!="https" || !uri.IsDefaultPort || !uri.Host.EndsWith(".music.126.net",StringComparison.OrdinalIgnoreCase)) return new {};
+                        using var response=await Client.GetAsync(uri,HttpCompletionOption.ResponseHeadersRead,ct);
+                        if(!response.IsSuccessStatusCode || response.Content.Headers.ContentLength is not (>0 and <=160000000)) return new {};
+                        await response.Content.CopyToAsync(process.StandardInput.BaseStream,ct);
+                    }
                     process.StandardInput.Close();
                     await read;
                     await process.WaitForExitAsync(ct);

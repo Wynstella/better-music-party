@@ -914,34 +914,43 @@ html[data-theme] :is(.record-window,.room-dock-popover[data-centered=true]) .qui
 .library-card-cover-collage.collage-2 .piece-3 {width:68%;height:68%;right:-1%;bottom:2%;transform:rotate(-7deg);z-index:4}
 .library-folder-breadcrumb {min-height:30px}
 .library-static-track-list {padding-block:4px}
-.library-track-static {position:relative;min-height:64px;height:auto!important}
-.library-list-stage {min-height:0}
-.library-alphabet-rail {position:absolute;z-index:8;right:5px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:stretch;justify-content:center;width:28px;padding:5px 3px;border:1px solid rgb(var(--paper)/.30);border-radius:16px;background:rgb(var(--paper)/.64);backdrop-filter:blur(12px);box-shadow:0 8px 24px rgb(25 48 46/.12);opacity:0;transition:opacity .18s ease,background .18s ease,box-shadow .18s ease;touch-action:none;user-select:none}
-.library-list-stage:hover .library-alphabet-rail,.library-alphabet-rail:focus-within,.library-alphabet-rail[data-dragging=true] {opacity:1}
-.library-alphabet-rail[data-dragging=true] {background:rgb(var(--paper)/.86);box-shadow:0 12px 30px rgb(25 48 46/.22)}
-.library-alphabet-rail .chakra-button {min-width:0;height:clamp(12px,2.25vh,21px);min-height:0;padding:0;border-radius:7px;font-size:10px;line-height:1;font-weight:700;touch-action:none}
-.library-alphabet-rail .chakra-button[data-empty=true] {opacity:.28;cursor:default}
-.library-alphabet-bubble {position:absolute;right:38px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:54px;height:54px;border-radius:16px;background:rgb(var(--theme-rgb)/.92);color:white;font-size:24px;font-weight:700;box-shadow:0 10px 24px rgb(25 48 46/.24);pointer-events:none}
-.library-scroll {flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;overflow-anchor:none}
+.library-track-static,.library-track.library-track-static {position:relative;inset:auto;width:100%;min-height:64px;height:auto!important}
+.library-list-stage {display:flex;flex:1;flex-direction:column;min-height:0;min-width:0}
+.library-alphabet-rail {position:absolute;z-index:8;right:3px;top:6px;bottom:6px;display:grid;grid-template-rows:repeat(28,minmax(0,1fr));align-items:stretch;width:28px;padding:8px 3px;border:1px solid transparent;border-radius:16px;background:transparent;opacity:0;transition:opacity .16s ease,background-color .16s ease,border-color .16s ease;touch-action:none;user-select:none;pointer-events:auto}
+.library-alphabet-rail:hover,.library-alphabet-rail:focus-within,.library-alphabet-rail[data-dragging=true] {opacity:1;background:rgb(var(--paper)/.34);border-color:rgb(var(--paper)/.48);box-shadow:0 6px 18px rgb(25 48 46/.10);backdrop-filter:blur(10px)}
+.library-alphabet-rail .chakra-button {display:grid;place-items:center;min-width:0;width:100%;height:100%;min-height:0!important;padding:0;border-radius:999px;background:transparent!important;box-shadow:none!important;color:var(--win-ink);font-size:10px;line-height:1;font-weight:700;opacity:.76;touch-action:none;transition:color .12s ease,background-color .12s ease,transform .12s ease,opacity .12s ease}
+.library-alphabet-rail .chakra-button:hover,.library-alphabet-rail .chakra-button:focus-visible {background:var(--win-tint)!important;color:var(--win-ink);transform:scale(1.12)}
+.library-alphabet-rail .chakra-button[data-active=true] {background:var(--accent)!important;color:white;opacity:1;transform:scale(1.12)}
+.library-alphabet-rail .chakra-button[data-empty=true] {opacity:.25;cursor:default}
+.library-alphabet-bubble {position:absolute;right:34px;top:var(--alphabet-pointer-y,50%);transform:translateY(-50%);display:grid;place-items:center;width:50px;height:50px;border-radius:16px;background:rgb(var(--theme-rgb)/.96);color:white;font-size:22px;font-weight:700;box-shadow:0 8px 18px rgb(25 48 46/.2);pointer-events:none}
+.library-scroll {flex:1;min-height:0;height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;overflow-anchor:none}
+.folder-unified-scroll {height:auto;overflow:visible;overscroll-behavior:auto}
 .library-track {
-  position:absolute;inset-inline:0;display:grid;grid-template-columns:46px minmax(0,1fr) 58px 46px 32px 72px;
-  align-items:center;gap:14px;padding:0 10px;border-radius:12px;font-variant-numeric:tabular-nums;
+  position:absolute;inset-inline:0;display:grid;grid-template-columns:46px minmax(0,1fr) 58px 46px 68px 72px;
+  align-items:center;gap:14px;padding:0 42px 0 10px;border-radius:12px;font-variant-numeric:tabular-nums;
   color:var(--win-muted);font-size:13px
 }
-.library-name {text-align:left;min-width:0}
+.library-name {text-align:left;min-width:0;overflow:hidden}
 .library-name :is(strong,span) {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.library-title {display:block;width:100%;padding:0;text-align:left;line-height:1.25}
+.library-title:disabled {opacity:1;cursor:default}
+.library-meta-line {color:var(--win-muted);font-size:12px;line-height:1.35}
+.library-meta-link {max-width:100%;padding:0;color:inherit;vertical-align:baseline;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.library-meta-link:hover,.library-meta-link:focus-visible {color:var(--win-accent-ink);text-decoration:underline}
+.library-more-actions {display:flex;align-items:center;justify-content:flex-end;gap:2px;min-width:0}
+.library-more-actions .favorite-button {min-width:32px;width:32px;height:32px;padding:0}
 .library-name strong {color:var(--win-ink);font-size:16px;font-weight:600}
 .library-track .spec-hint {font-size:11px;letter-spacing:.03em;border:1px solid var(--win-line);padding:1px 6px;justify-self:start;border-radius:5px}
 .library-track .library-add {grid-column:-2;font-size:16px;color:var(--win-ink);font-weight:500}
 .library-track .library-add span {font-size:13px}
 .room-dock-popover .mp-library.management {overflow:auto}
 @media(max-width:700px) {
- .library-track {grid-template-columns:40px minmax(0,1fr) 36px 42px 48px;gap:6px}
+ .library-track {grid-template-columns:40px minmax(0,1fr) 36px 42px 68px;gap:6px;padding-inline:6px 30px}
  .library-track .spec-hint,.queue-eta {display:none}
  .library-browse-card {padding:2px;border-radius:11px}
  .library-card-cover {border-radius:10px}
- .library-alphabet-rail {right:2px;width:25px;padding-inline:2px}
- .library-alphabet-bubble {right:32px}
+ .library-alphabet-rail {right:2px;width:24px;padding-inline:2px}
+ .library-alphabet-bubble {right:31px;width:46px;height:46px;font-size:20px}
  .queue-tools {width:auto;flex-direction:column}
  .record-window .track-section:has(.pick-many)>div:first-child:has(input) {flex-wrap:wrap}
 }

@@ -45,8 +45,10 @@ public partial class ApiController : ControllerBase
     public async Task<IActionResult> Visuals(string playbackId,string kind,[FromServices] TrackVisuals visuals)
     {
         var track=_broadcaster.NowPlaying?.music;
-        if(track==null || track.PlaybackId!=playbackId || track.ServiceName!="NeteaseCloudMusic"
-            || !ValidNeteaseId(track.Id) || kind is not ("cover" or "audio")) return NotFound();
+        if(track==null || track.PlaybackId!=playbackId || kind is not ("cover" or "audio")) return NotFound();
+        if(track.ServiceName == "NeteaseCloudMusic" && !ValidNeteaseId(track.Id)) return NotFound();
+        if(track.ServiceName == LocalTracks.Name && !Guid.TryParseExact(track.Id, "N", out _)) return NotFound();
+        if(track.ServiceName is not ("NeteaseCloudMusic" or LocalTracks.Name)) return NotFound();
         return Ok(await visuals.Get(track,kind,_musicApis.OfType<NeteaseCloudMusicApi>().FirstOrDefault()));
     }
 
@@ -184,9 +186,13 @@ public partial class ApiController : ControllerBase
         return Ok(user.MusicApiServiceBindings.ToArray());
     }
 
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [HttpGet, Route("{apiName}/myplaylists"), Authorize]
     public async Task<IActionResult> MyPlaylists(string apiName)
     {
+        var ct = HttpContext.RequestAborted;
+        if (apiName == "NeteaseCloudMusic" && _userManager.GetNeteaseCredential(HttpContext.User.Identity!.Name!) != null)
+            return await VisitorAction(null, (provider, cookie, _) => provider.VisitorPlaylists(cookie, ct), ct);
         var user = _userManager.FindUserById(HttpContext.User.Identity!.Name!)!;
         if (!user.TryGetMusicApiServiceBinding(apiName, out var identifier))
             return BadRequest($"You should bind your {apiName} Account first.".BuildResponseMessageWithCode(2));
@@ -199,6 +205,7 @@ public partial class ApiController : ControllerBase
         return Ok(playlists);
     }
 
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [HttpGet, Route("{apiName}/playlistmusics/{id}"), Authorize]
     public async Task<IActionResult> PlaylistMusics(string apiName, string id, [FromQuery] int page = 1)
     {
@@ -208,6 +215,12 @@ public partial class ApiController : ControllerBase
             return BadRequest("Id cannot be null".BuildResponseMessageWithCode(3));
         if (page <= 0)
             return BadRequest("You need to set page with a number in N*.".BuildResponseMessageWithCode(4));
+        if (page > int.MaxValue / 10 || ma is NeteaseCloudMusicApi && !ValidNeteaseId(id)) return BadRequest();
+        if (ma is NeteaseCloudMusicApi && _userManager.GetNeteaseCredential(HttpContext.User.Identity!.Name!) != null)
+        {
+            var ct = HttpContext.RequestAborted;
+            return await VisitorAction(id, (provider, cookie, _) => provider.PlaylistPage(id, (page-1)*10, cookie, ct), ct);
+        }
         var musics = await ma!.GetMusicsByPlaylistAsync(id, (page - 1) * 10);
         return Ok(musics);
     }

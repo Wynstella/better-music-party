@@ -74,7 +74,6 @@ export function DockPopover({ cover, state, trigger, title, children, placement 
         <PopoverContent
           ref={contentRefs}
           className="room-dock-popover"
-          data-surface="dock"
           data-centered={centered}
           data-dock-persistent={persistent || undefined}
           data-open={state.isOpen}

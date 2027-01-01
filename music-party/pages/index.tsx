@@ -365,13 +365,14 @@ export default function Home() {
 
   useEffect(()=>{
     function open(event:Event){showDetail((event as CustomEvent<NonNullable<typeof detail>>).detail)}
+    function openCatalogWindow(event:Event){setCatalog((event as CustomEvent<CatalogTarget>).detail)}
     function removed(){setRemoved(true)}
     function share(e:Event){
       void conn.current?.chatSay((e as CustomEvent<string>).detail).then(()=>toast({title:'已分享到聊天',duration:1500})).catch(()=>toast({title:'分享失败',status:'error'}));
     }
     function react(e:Event){void conn.current?.react((e as CustomEvent<string>).detail).catch(()=>{})}
-    window.addEventListener('mp-detail',open);window.addEventListener('mp-removed',removed);window.addEventListener('mp-share',share);window.addEventListener('mp-react',react);
-    return ()=>{window.removeEventListener('mp-detail',open);window.removeEventListener('mp-removed',removed);window.removeEventListener('mp-share',share);window.removeEventListener('mp-react',react)};
+    window.addEventListener('mp-detail',open);window.addEventListener('mp-catalog',openCatalogWindow);window.addEventListener('mp-removed',removed);window.addEventListener('mp-share',share);window.addEventListener('mp-react',react);
+    return ()=>{window.removeEventListener('mp-detail',open);window.removeEventListener('mp-catalog',openCatalogWindow);window.removeEventListener('mp-removed',removed);window.removeEventListener('mp-share',share);window.removeEventListener('mp-react',react)};
   },[toast]);
   const playId=(id:string)=>void enqueue(id,'NeteaseCloudMusic').then(()=>toast({title:'已加入待播',duration:1500})).catch(()=>toast({title:'未能加入待播',status:'warning'}));
   const enqueue = async (id: string, apiName: string) => {
@@ -452,7 +453,7 @@ export default function Home() {
         <path d="M4 6h13M4 11h13M4 16h8m5-2 4 3-4 3z" strokeLinecap="round" strokeLinejoin="round" />
       </Icon>} />}
   >
-    <RoomPlaybackLists discover={dockState('discovery').onOpen} seconds={playtime} replay={id => enqueue(id,'NeteaseCloudMusic')} start={roomStart} paused={roomPaused} queue={queue} history={history} current={nowPlaying?.music} top={top} move={move} remove={remove} onOpen={openCatalog} />
+    <RoomPlaybackLists discover={dockState('discovery').onOpen} seconds={playtime} replay={(id, service) => enqueue(id,service)} start={roomStart} paused={roomPaused} queue={queue} history={history} current={nowPlaying?.music} top={top} move={move} remove={remove} onOpen={openCatalog} />
   </DockPopover>;
 
   if(removed)return <Box p={12}>已被房主移出，请在 10 分钟后重新进入。</Box>;

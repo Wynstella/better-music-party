@@ -105,8 +105,9 @@ function RoomLikeButton({ count, liked, disabled, onLike }: {
 const TrackHeading = React.memo(function TrackHeading({ music, enqueuer, onOpen }: {
   music?: Music; enqueuer?: string; onOpen?: OpenCatalog;
 }) {
+  const linkedId = music?.matchedNeteaseId || (music?.serviceName === 'NeteaseCloudMusic' ? music.id : undefined);
   return <div className="open-room-song-meta">
-    <Heading as="h1" className="open-room-song-title">{music?.serviceName==='NeteaseCloudMusic'?<button className="mp-song" onClick={e=>openSong(music.id,music,e.currentTarget)}>{music.name}</button>:music?.name ?? '等待播放'}</Heading>
+    <Heading as="h1" className="open-room-song-title">{linkedId?<button className="mp-song" onClick={e=>openSong(linkedId,music,e.currentTarget)}>{music?.name}</button>:music?.name ?? '等待播放'}</Heading>
     {music && <div className="open-room-song-credits">{onOpen
       ? <SongMetadata music={music} onOpen={onOpen} />
       : [music.artists.join(' / '), music.album].filter(Boolean).join(' · ')}</div>}
@@ -712,7 +713,8 @@ export const MusicPlayer = (props: {
   const duration = length || 1;
   const position = Math.min(duration, Math.max(0, dragPosition?.playbackId === playbackId ? dragPosition.position : time));
   const effects=useDisplayPrefs();
-  const analysis=useVisual(playbackId,'audio',service==='NeteaseCloudMusic' &&
+  const visualAudio=service==='NeteaseCloudMusic' || service==='LocalAudio';
+  const analysis=useVisual(playbackId,'audio',visualAudio &&
     (effects.waveform || (effects.reactive && !reducedMotion) || (effects.leveling && !mpv.enabled)));
   const clip=useVisual(playbackId,'cover',service==='NeteaseCloudMusic' && effects.animatedCover && !reducedMotion);
   const preview=useMemo(()=>bilingualLyrics(view.music?.lyrics??'',view.music?.translatedLyrics??'',view.music?.romanLyrics??''),[view.music]);
@@ -721,14 +723,15 @@ export const MusicPlayer = (props: {
     || (effects.showRoman && line?.roman) || '';
   const favorites = useSongFavorites();
   const current = !!props.music && !holdingView && view.key === playbackId;
-  const cloudTrack = current && service === 'NeteaseCloudMusic';
+  const linkedNeteaseId = current ? (props.music?.matchedNeteaseId || (service === 'NeteaseCloudMusic' ? songId : undefined)) : undefined;
+  const cloudTrack = Boolean(linkedNeteaseId);
   const taskbar = useTaskbarPlayer({
     hasSong: current && (!mpv.enabled || (mpv.state.active && mpv.state.playbackId === playbackId)), duration: length, position: time, mpv: mpv.enabled, device: mpv.enabled ? mpv.preferences.device : 'auto',
     track: view.key, title: view.music?.name || '音趴', artist: view.music?.artists.join(' / ') || '等待点歌',
     cover: view.music?.coverUrl, lyric: props.roomPaused ? '房间已暂停' : manualPause ? '本机已暂停' : miniLyric,
     playing, canPause: current && !props.roomPaused, canSkip: current && (props.isRoomOwner || rules.guestsSkip),
-    canHeart: cloudTrack && favorites.status === 'ready' && !favorites.pending.has(songId),
-    liked: cloudTrack && favorites.ids.has(songId),
+    canHeart: cloudTrack && favorites.status === 'ready' && !favorites.pending.has(linkedNeteaseId!),
+    liked: cloudTrack && favorites.ids.has(linkedNeteaseId!),
   }, output.leader, action => {
     if (!current || !output.leader) return;
     if (action === 'pause' && !props.roomPaused) togglePlayback();
@@ -759,7 +762,7 @@ export const MusicPlayer = (props: {
     const el=playerRef.current, bass=analysis?.bass;
     const available=bass?.some(v=>v>0);
     reportBeat(!effects.reactive ? '已关闭' : reducedMotion ? '系统已开启减少动态效果' :
-      !playbackId ? '等待播放' : service!=='NeteaseCloudMusic' ? '仅支持网易云歌曲' :
+      !playbackId ? '等待播放' : !visualAudio ? '当前音源不支持分析' :
       !analysis ? '正在分析低频…' : !available ? '本曲暂无低频数据' :
       !playing ? '等待播放' : (mpv.enabled ? 'mpv' : '浏览器')+' · 封面光晕已同步');
     if(!el || !playing || !effects.reactive || !bass || !available || reducedMotion) return;
@@ -870,7 +873,7 @@ export const MusicPlayer = (props: {
         {props.discoveryControl}
         <div className="open-room-reactions">
           <RoomLikeButton key={`like-${playbackId}`} count={props.likeCount} liked={props.hasLiked} disabled={!props.music} onLike={props.onLike} />
-          <FavoriteSongButton key={songId} id={songId} name={props.music?.name ?? ''} inPlayer disabled={!props.music || service !== 'NeteaseCloudMusic'} />
+           <FavoriteSongButton key={linkedNeteaseId || songId} id={linkedNeteaseId || ''} name={props.music?.name ?? ''} inPlayer disabled={!linkedNeteaseId} />
         </div>
       </div>
       <RoomTrackNotice ordered={props.orderNotices} upcoming={upcoming} overlayOpen={Boolean(props.overlayOpen)} />

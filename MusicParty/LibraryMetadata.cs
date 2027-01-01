@@ -81,6 +81,8 @@ public sealed partial class LibraryIndex
         return true;
     }
     static string Key(string s)=>Regex.Replace(s.Normalize(NormalizationForm.FormKC).ToUpperInvariant(),@"[\s·・’'""“”]+","");
+    static string WithoutOfficialSuffix(string artist) => artist.Length > "Official".Length && artist.EndsWith("Official", StringComparison.OrdinalIgnoreCase)
+        ? artist[..^"Official".Length].TrimEnd() : artist;
     static string Title(string s)=>Key(Regex.Replace(s,@"\s*[\(（\[]?(?:feat\.?|ft\.)\s+[^()（）\[\]]+[\)）\]]?\s*$","",RegexOptions.IgnoreCase));
     static Api.SearchSong[] Compatible(Track t,IEnumerable<Api.SearchSong> candidates)
     {
@@ -93,6 +95,17 @@ public sealed partial class LibraryIndex
             (t.Album.Length==0||Key(t.Album)==Key(x.Album??"")) &&
             (t.CloudId==null||t.CloudId==x.Id)).DistinctBy(x=>x.Id).ToArray();
         return matches;
+    }
+    static Api.SearchSong[] CompatibleAutomatic(Track t,IEnumerable<Api.SearchSong> candidates)
+    {
+        var artists=t.Artists.SelectMany(a=>ArtistSplitRegex.Split(a)).Select(Key).Where(a=>a.Length>0).ToHashSet();
+        var aliases=artists.Select(WithoutOfficialSuffix).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var name=Title(t.Name);
+        if(artists.Count==0||name.Length==0)return Array.Empty<Api.SearchSong>();
+        return candidates.Where(x=>Regex.IsMatch(x.Id,@"^[0-9]{1,20}$") && x.Duration>0
+                && Math.Abs(t.Seconds-x.Duration/1000d)<=1.5 && Title(x.Name)==name
+                && x.Artists.SelectMany(a=>ArtistSplitRegex.Split(a)).Select(Key).Any(a=>artists.Contains(a)||aliases.Contains(WithoutOfficialSuffix(a))))
+            .DistinctBy(x=>x.Id).ToArray();
     }
     public static Api.SearchSong? SelectMatch(Track t,IEnumerable<Api.SearchSong> candidates)
     {
@@ -109,20 +122,51 @@ public sealed partial class LibraryIndex
         if(search.Songs.Length==0)search=await api.SearchSongsAsync(t.Name,0,ct);
         return Compatible(t,search.Songs);
     }
+    static async Task<Api.SearchSong[]> AutomaticCandidates(Track t,Api api,CancellationToken ct)
+    {
+        if(t.Artists.Length==0)return Array.Empty<Api.SearchSong>();
+        var query=Regex.Replace(t.Name,@"\s*[\(（]feat\..*$","",RegexOptions.IgnoreCase);
+        var artist=ArtistSplitRegex.Split(t.Artists[0])[0];
+        var search=await api.SearchSongsAsync(query+" "+artist,0,ct);
+        if(search.Songs.Length==0)search=await api.SearchSongsAsync(t.Name,0,ct);
+        return CompatibleAutomatic(t,search.Songs);
+    }
+    static Api.SearchSong? SelectAutomaticMatch(Track t,IEnumerable<Api.SearchSong> candidates)
+    {
+        var matches=CompatibleAutomatic(t,candidates);
+        if(matches.Length==0)return null;
+        var localAlbum=Key(t.Album);
+        var ranked=matches.OrderByDescending(x=>localAlbum.Length>0&&Key(x.Album??"")==localAlbum)
+            .ThenBy(x=>Math.Abs(t.Seconds-x.Duration/1000d)).ToArray();
+        if(ranked.Length==1)return ranked[0];
+        var first=ranked[0];
+        var second=ranked[1];
+        var firstDelta=Math.Abs(t.Seconds-first.Duration/1000d);
+        var secondDelta=Math.Abs(t.Seconds-second.Duration/1000d);
+        var sameAlbum=localAlbum.Length>0&&Key(first.Album??"")==localAlbum;
+        return sameAlbum || secondDelta-firstDelta>=0.25 ? first : null;
+    }
     private readonly SemaphoreSlim enrichmentLock=new(1,1);
     public async Task<bool> Enrich(Track t,Api api,CancellationToken ct,string? choice=null)
     {
         await enrichmentLock.WaitAsync(ct);
-        try {return await EnrichOne(t,api,ct,choice);}
+        try {return await EnrichOne(t,api,ct,choice,false);}
         finally {enrichmentLock.Release();}
     }
-    private async Task<bool> EnrichOne(Track t,Api api,CancellationToken ct,string? choice)
+    public async Task<bool> EnsureMatched(Track t,Api api,CancellationToken ct)
+    {
+        if(t.CloudId is not null)return true;
+        await enrichmentLock.WaitAsync(ct);
+        try {return await EnrichOne(t,api,ct,null,true);}
+        finally {enrichmentLock.Release();}
+    }
+    private async Task<bool> EnrichOne(Track t,Api api,CancellationToken ct,string? choice,bool automatic)
     {
         CacheEntry? src;
         lock(_stateLock) if(!_baseEntries.TryGetValue(t.Id,out src))return false;
         if(t.Artists.Length==0 || Resolve(t.Id)==null)return false;
-        var candidates=await Candidates(t,api,ct);
-        var hit=choice==null ? SelectMatch(t,candidates) : candidates.SingleOrDefault(x=>x.Id==choice);
+        var candidates=automatic ? await AutomaticCandidates(t,api,ct) : await Candidates(t,api,ct);
+        var hit=choice==null ? (automatic ? SelectAutomaticMatch(t,candidates) : SelectMatch(t,candidates)) : candidates.SingleOrDefault(x=>x.Id==choice);
         if(choice!=null && hit==null)return false;
         var prior=t.Extra;
         var art=prior?.ArtFile!=null;
@@ -171,6 +215,7 @@ public sealed class LibraryMetadata : BackgroundService
         if(api==null||Interlocked.CompareExchange(ref busy,1,0)!=0)return false;
         wake.Release();return true;
     }
+    public Task<bool> EnsureMatched(LibraryIndex.Track track,Api api,CancellationToken ct) => library.EnsureMatched(track,api,ct);
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         if(api==null)return;
@@ -178,7 +223,11 @@ public sealed class LibraryMetadata : BackgroundService
         while(!ct.IsCancellationRequested)
         {
             while(library.Scanning)await Task.Delay(500,ct);
-            var work=library.Tracks.Where(t=>(!t.HasLyrics||!t.HasCover||string.IsNullOrEmpty(t.Album))
+            // A complete local tag set still needs a cloud identity. Without
+            // this branch those tracks never became clickable from the local
+            // library because details, favorites and catalog links all need a
+            // confirmed NetEase song id.
+            var work=library.Tracks.Where(t=>(t.CloudId is null||!t.HasLyrics||!t.HasCover||string.IsNullOrEmpty(t.Album))
                 && t.Artists.Length>0 && (force||t.Extra==null||t.Extra.RetryAfter<=DateTime.UtcNow)).ToArray();
             if(force||(work.Length>0&&Interlocked.CompareExchange(ref busy,1,0)==0))
             {

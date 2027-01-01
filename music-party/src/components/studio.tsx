@@ -61,6 +61,10 @@ export function Affinity(){
 }
 import {catalogOrigin} from './catalogmotion';
 export function openSong(id:string,preview?:import('../api/api').Music,trigger?:HTMLElement){if(/^\d{1,20}$/.test(id))window.dispatchEvent(new CustomEvent('mp-detail',{detail:{id,preview,cover:trigger?catalogOrigin(trigger,preview?.coverUrl):undefined}}))}
+export function openCatalog(target: Pick<import('./songrows').CatalogTarget,'kind'|'id'|'name'>){
+  if((target.kind==='artist'||target.kind==='album')&&/^\d{1,20}$/.test(target.id))
+    window.dispatchEvent(new CustomEvent('mp-catalog',{detail:target}));
+}
 export function Share({kind,id,name}:{kind:'song'|'album'|'artist';id:string;name:string}){
  return <Button size="xs" variant="ghost" onClick={()=>window.dispatchEvent(new CustomEvent('mp-share',{detail:'['+kind+'/'+id+'] '+name.slice(0,100)}))}>分享到聊天</Button>
 }

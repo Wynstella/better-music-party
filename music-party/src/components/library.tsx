@@ -1,7 +1,10 @@
 import {RecordingCheck} from './recordingcheck';
 import {ModalContent,WindowOverlay as ModalOverlay} from './windowmotion';
 import {RequestText,useRequested} from './today';
-import { PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {FavoriteSongButton} from './songfavorites';
+import {openCatalog,openSong} from './studio';
+import type {Music} from '../api/api';
+import { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { pinyin } from "pinyin-pro";
 import {
   Alert,
@@ -124,6 +127,12 @@ interface BrowseCardModel {
   childCount?: number;
 }
 
+type CloudTrackMetadata = Music & { artistCoverUrl?: string };
+
+type CollectionPopup =
+  | { mode: "artist" | "album"; card: BrowseCardModel }
+  | { mode: "folder"; trail: BrowseCardModel[] };
+
 interface DuplicateGroup {
   key: string;
   title: string;
@@ -210,12 +219,18 @@ const POLL_INTERVAL_MS = 2000;
 const BROWSE_INITIAL_ORDER = ["#", "0-9"].concat(Array.from("ABCDEFGHIJKLMNOPQRSTUVWXYZ"));
 
 function normalizeFolderPath(value: string): string {
-  return (value || "")
+  const raw = (value || "").trim();
+  if (!raw || raw === UNKNOWN_FOLDER) return "";
+  return raw
     .replace(/\\/g, "/")
     .split("/")
     .map(part => part.trim())
     .filter(Boolean)
     .join("/");
+}
+
+function normalizeAlbumKey(value: string): string {
+  return (value || UNKNOWN_ALBUM).normalize("NFKC").trim().toLocaleLowerCase();
 }
 
 function getFolderPath(track: Track): string {
@@ -241,9 +256,8 @@ function compareBrowseInitial(a: string, b: string): number {
 function getBrowseGroupKey(track: Track, mode: BrowseMode): string {
   if (mode === "artist") return getPrimaryArtist(track) || UNKNOWN_ARTIST;
   if (mode === "album") {
-    const artist = getPrimaryArtist(track) || UNKNOWN_ARTIST;
     const album = (track.album || "").trim() || UNKNOWN_ALBUM;
-    return `${artist}\u0000${album}`;
+    return normalizeAlbumKey(album);
   }
   return getFolderPath(track);
 }
@@ -262,6 +276,42 @@ function getFolderChildPath(folderPath: string, currentPath: string): string {
 
 function getFolderLeaf(path: string): string {
   return normalizeFolderPath(path).split("/").filter(Boolean).at(-1) || UNKNOWN_FOLDER;
+}
+
+function buildFolderBrowseCards(tracks: Track[], folderPath: string): BrowseCardModel[] {
+  const map = new Map<string, BrowseCardModel>();
+  const childCounts = new Map<string, Set<string>>();
+  for (const track of tracks) {
+    const path = getFolderPath(track);
+    const child = getFolderChildPath(path, folderPath);
+    if (!child) continue;
+    const descendants = childCounts.get(child) || new Set<string>();
+    const remainder = path.slice(child.length).replace(/^\/+/, "");
+    const nested = remainder.split("/").filter(Boolean)[0];
+    if (nested) descendants.add(nested);
+    childCounts.set(child, descendants);
+    const current = map.get(child);
+    if (current) {
+      current.count += 1;
+      current.seconds += Math.max(0, track.seconds || 0);
+      current.size += Math.max(0, track.size || 0);
+      current.tracks.push(track);
+      current.childCount = descendants.size;
+    } else {
+      map.set(child, {
+        key: child,
+        label: getFolderLeaf(child),
+        subtitle: child,
+        count: 1,
+        seconds: Math.max(0, track.seconds || 0),
+        size: Math.max(0, track.size || 0),
+        tracks: [track],
+        coverMode: "collage",
+        childCount: descendants.size,
+      });
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => compareLibraryText(a.label, b.label));
 }
 
 function LibraryAdd({id,name,busy,add}:{id:string;name:string;busy:boolean;add:()=>void}){
@@ -469,18 +519,19 @@ interface TrackCoverProps {
   id: string;
   name: string;
   hasCover: boolean;
+  cloudCoverUrl?: string;
   boxSize?: string;
 }
 
-function TrackCover({ id, name, hasCover, boxSize = "34px" }: TrackCoverProps) {
-  const [failed, setFailed] = useState(false);
+function TrackCover({ id, name, hasCover, cloudCoverUrl, boxSize = "34px" }: TrackCoverProps) {
+  const [failedSource, setFailedSource] = useState("");
   const fallbackBg = useColorModeValue("blackAlpha.100", "whiteAlpha.100");
   const fallbackColor = useColorModeValue("gray.500", "gray.400");
   const borderColor = useColorModeValue("blackAlpha.100", "whiteAlpha.100");
 
   useEffect(() => {
-    setFailed(false);
-  }, [id, hasCover]);
+    setFailedSource("");
+  }, [id, hasCover, cloudCoverUrl]);
 
   const initial = ((name || "").trim().slice(0, 1) || "♪").toUpperCase();
 
@@ -502,13 +553,16 @@ function TrackCover({ id, name, hasCover, boxSize = "34px" }: TrackCoverProps) {
     </Center>
   );
 
-  if (!hasCover || failed) {
+  const cloudSource = cloudCoverUrl && failedSource !== cloudCoverUrl ? cloudCoverUrl : undefined;
+  const localSource = !cloudSource && hasCover && failedSource !== "local" ? getCoverUrl(id) : undefined;
+
+  if (!cloudSource && !localSource) {
     return fallbackEl;
   }
 
   return (
     <Image
-      src={getCoverUrl(id)}
+      src={cloudSource || localSource}
       alt={name || "封面"}
       boxSize={boxSize}
       objectFit="cover"
@@ -518,15 +572,19 @@ function TrackCover({ id, name, hasCover, boxSize = "34px" }: TrackCoverProps) {
       flexShrink={0}
       loading="lazy"
       fallback={fallbackEl}
-      onError={() => setFailed(true)}
+      onError={() => setFailedSource(cloudSource ? cloudCoverUrl || "cloud" : "local")}
     />
   );
 }
 
-function LibraryBrowseCover({ card }: { card: BrowseCardModel }) {
+function LibraryBrowseCover({ card, cloudCoverUrl, cloudCoverUrls }: { card: BrowseCardModel; cloudCoverUrl?: string; cloudCoverUrls?: Record<string, string> }) {
+  if (cloudCoverUrl) {
+    return <Image className="library-card-cover library-card-cover-single" src={cloudCoverUrl} alt={`${card.label}头像`} objectFit="cover" loading="lazy" />;
+  }
+  const sourceFor = (track: Track) => cloudCoverUrls?.[track.id] || getCoverUrl(track.id);
   const seenCoverGroups = new Set<string>();
   const covers = card.tracks.filter(track => {
-    if (!track.hasCover) return false;
+    if (!track.hasCover && !cloudCoverUrls?.[track.id]) return false;
     const group = `${getPrimaryArtist(track)}\u0000${(track.album || '').trim() || track.id}`;
     if (seenCoverGroups.has(group)) return false;
     seenCoverGroups.add(group);
@@ -540,15 +598,15 @@ function LibraryBrowseCover({ card }: { card: BrowseCardModel }) {
     return <Center className="library-card-cover library-card-cover-empty" aria-hidden="true">{fallback}</Center>;
   }
   if (card.coverMode === "single") {
-    return <Image className="library-card-cover library-card-cover-single" src={getCoverUrl(covers[0].id)} alt={`${card.label}封面`} objectFit="cover" loading="lazy" />;
+    return <Image className="library-card-cover library-card-cover-single" src={sourceFor(covers[0])} alt={`${card.label}封面`} objectFit="cover" loading="lazy" />;
   }
   const visible = covers.slice(0, layout === 1 ? 3 : 4);
   return <Box className={`library-card-cover library-card-cover-collage collage-${layout}`} aria-label={`${card.label}封面拼贴`}>
-    <Image className="library-card-cover-backdrop" src={getCoverUrl(visible[0].id)} alt="" aria-hidden="true" objectFit="cover" loading="lazy" />
+    <Image className="library-card-cover-backdrop" src={sourceFor(visible[0])} alt="" aria-hidden="true" objectFit="cover" loading="lazy" />
     {visible.map((track, index) => <Image
       key={track.id}
       className={`library-card-cover-piece piece-${index}`}
-      src={getCoverUrl(track.id)}
+      src={sourceFor(track)}
       alt=""
       aria-hidden="true"
       objectFit="cover"
@@ -557,7 +615,7 @@ function LibraryBrowseCover({ card }: { card: BrowseCardModel }) {
   </Box>;
 }
 
-function LibraryBrowseCard({ card, active, onClick }: { card: BrowseCardModel; active: boolean; onClick: () => void }) {
+function LibraryBrowseCard({ card, active, onClick, cloudCoverUrl, cloudCoverUrls }: { card: BrowseCardModel; active: boolean; onClick: () => void; cloudCoverUrl?: string; cloudCoverUrls?: Record<string, string> }) {
   const detail = card.childCount !== undefined
     ? [`${card.childCount} 个子文件夹`, `${card.count} 首`].join(" · ")
     : [card.subtitle, `${card.count} 首`].filter(Boolean).join(" · ");
@@ -569,7 +627,7 @@ function LibraryBrowseCard({ card, active, onClick }: { card: BrowseCardModel; a
     data-active={active || undefined}
     onClick={onClick}
   >
-    <LibraryBrowseCover card={card} />
+    <LibraryBrowseCover card={card} cloudCoverUrl={cloudCoverUrl} cloudCoverUrls={cloudCoverUrls} />
     <Text className="library-browse-card-title" mt={2.5} fontWeight="600" fontSize="sm" noOfLines={1} title={card.label}>{card.label}</Text>
     <Text className="library-browse-card-detail" mt={1} fontSize="xs" color="var(--win-muted)" noOfLines={1} title={detail}>{detail}</Text>
   </button>;
@@ -646,6 +704,7 @@ export function Library({shared=false}:{shared?:boolean}) {
   const [browseMode, setBrowseMode] = useState<BrowseMode>("initial");
   const [browseGroupKey, setBrowseGroupKey] = useState<string>("");
   const [folderPath, setFolderPath] = useState("");
+  const [collectionPopup, setCollectionPopup] = useState<CollectionPopup | null>(null);
   const [activeInitial, setActiveInitial] = useState<string>("");
   const [manage, setManage] = useState(false);
 
@@ -679,6 +738,10 @@ export function Library({shared=false}:{shared?:boolean}) {
   const wasScanningRef = useRef(false);
   const pollTimerRef = useRef<number | null>(null);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const cloudMetadataRef = useRef(new Map<string, CloudTrackMetadata>());
+  const cloudMetadataRequestsRef = useRef(new Map<string, Promise<CloudTrackMetadata | undefined>>());
+  const [artistCoverUrls, setArtistCoverUrls] = useState<Record<string, string>>({});
+  const [, refreshCloudMetadata] = useState(0);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -689,6 +752,37 @@ export function Library({shared=false}:{shared?:boolean}) {
         pollTimerRef.current = null;
       }
     };
+  }, []);
+
+  const loadCloudMetadata = useCallback(async (track: Track): Promise<CloudTrackMetadata | undefined> => {
+    const cached = cloudMetadataRef.current.get(track.id);
+    if (cached) return cached;
+    const pending = cloudMetadataRequestsRef.current.get(track.id);
+    if (pending) return pending;
+    const request = fetch(`/api/studio/metadata/${encodeURIComponent(track.id)}`, { cache: "no-store" })
+      .then(async response => {
+        if (!response.ok) return undefined;
+        const data = await response.json() as { localId?: string; song?: Music; artistCoverUrl?: string };
+        const song = data.song;
+        if (!song || (track.cloudId && String(song.id) !== String(track.cloudId)) || typeof song.name !== "string") return undefined;
+        const metadata: CloudTrackMetadata = { ...song, artistCoverUrl: typeof data.artistCoverUrl === "string" ? data.artistCoverUrl : undefined };
+        cloudMetadataRef.current.set(track.id, metadata);
+        if (String(data.localId || track.id) === track.id) {
+          setTracks(previous => previous.map(item => item.id === track.id ? {
+            ...item,
+            cloudId: String(song.id),
+            name: song.name || item.name,
+            artists: song.artists?.length ? song.artists : item.artists,
+            album: song.album || item.album || "",
+          } : item));
+        }
+        refreshCloudMetadata(value => value + 1);
+        return metadata;
+      })
+      .catch(() => undefined)
+      .finally(() => { cloudMetadataRequestsRef.current.delete(track.id); });
+    cloudMetadataRequestsRef.current.set(track.id, request);
+    return request;
   }, []);
 
   const fetchLibrary = useCallback(
@@ -1375,6 +1469,9 @@ export function Library({shared=false}:{shared?:boolean}) {
         current.seconds += Math.max(0, track.seconds || 0);
         current.size += Math.max(0, track.size || 0);
         current.tracks.push(track);
+        if (browseMode === "album") {
+          current.subtitle = Array.from(new Set(current.tracks.flatMap(item => item.artists || []).map(item => item.trim()).filter(Boolean))).join(" / ");
+        }
         if (childCount !== undefined) current.childCount = Math.max(current.childCount || 0, childCount);
         return;
       }
@@ -1391,34 +1488,45 @@ export function Library({shared=false}:{shared?:boolean}) {
       });
     };
 
-    if (browseMode === "folder") {
-      const childCounts = new Map<string, Set<string>>();
-      for (const track of baseFilteredTracks) {
-        const path = getFolderPath(track);
-        const child = getFolderChildPath(path, folderPath);
-        if (!child) continue;
-        const descendants = childCounts.get(child) || new Set<string>();
-        const remainder = path.slice(child.length).replace(/^\/+/, "");
-        const nested = remainder.split("/").filter(Boolean)[0];
-        if (nested) descendants.add(nested);
-        childCounts.set(child, descendants);
-        add(child, getFolderLeaf(child), child, track, "collage", descendants.size);
-      }
-      return Array.from(map.values()).sort((a, b) => compareLibraryText(a.label, b.label));
-    }
+    if (browseMode === "folder") return buildFolderBrowseCards(baseFilteredTracks, folderPath);
 
     for (const track of baseFilteredTracks) {
       if (browseMode === "artist") {
-        const label = getPrimaryArtist(track) || UNKNOWN_ARTIST;
-        add(label, label, `${track.album || UNKNOWN_ALBUM}`, track, "collage");
+        const cloud = cloudMetadataRef.current.get(track.id);
+        const primaryCloudArtist = cloud?.artistRefs?.[0];
+        const label = primaryCloudArtist?.name || cloud?.artists?.[0] || getPrimaryArtist(track) || UNKNOWN_ARTIST;
+        const key = primaryCloudArtist?.id ? `netease:${primaryCloudArtist.id}` : `local:${label.toLocaleLowerCase()}`;
+        add(key, label, `${cloud?.album || track.album || UNKNOWN_ALBUM}`, track, "collage");
       } else {
-        const artist = getPrimaryArtist(track) || UNKNOWN_ARTIST;
-        const album = (track.album || "").trim() || UNKNOWN_ALBUM;
-        add(getBrowseGroupKey(track, "album"), album, artist, track, "single");
+        const cloud = cloudMetadataRef.current.get(track.id);
+        const artist = cloud?.artists?.[0] || getPrimaryArtist(track) || UNKNOWN_ARTIST;
+        const album = (cloud?.album || track.album || "").trim() || UNKNOWN_ALBUM;
+        const key = cloud?.albumId ? `netease:${cloud.albumId}` : `local:${normalizeAlbumKey(album)}`;
+        add(key, album, artist, track, "single");
       }
     }
     return Array.from(map.values()).sort((a, b) => compareLibraryText(a.label, b.label) || compareLibraryText(a.subtitle, b.subtitle));
-  }, [baseFilteredTracks, browseMode, folderPath]);
+  }, [baseFilteredTracks, browseMode, folderPath, refreshCloudMetadata]);
+
+  useEffect(() => {
+    if (browseMode !== "artist" && browseMode !== "album") return;
+    let cancelled = false;
+    const cards = browseCards.slice(0, 48);
+    void Promise.all(cards.map(async card => {
+      const matchedTrack = card.tracks[0];
+      if (!matchedTrack) return;
+      const metadata = await loadCloudMetadata(matchedTrack);
+      const artist = browseMode === "artist"
+        ? metadata?.artistRefs?.find(item => item.name === card.label) || metadata?.artistRefs?.[0]
+        : undefined;
+      if (!cancelled && artist && metadata?.artistCoverUrl) {
+        setArtistCoverUrls(previous => previous[artist.id] === metadata.artistCoverUrl
+          ? previous
+          : { ...previous, [artist.id]: metadata.artistCoverUrl! });
+      }
+    }));
+    return () => { cancelled = true; };
+  }, [browseCards, browseMode, loadCloudMetadata, refreshCloudMetadata]);
 
   const displayTracks = useMemo(() => {
     const managementTracks =
@@ -1672,11 +1780,15 @@ export function Library({shared=false}:{shared?:boolean}) {
   const [visible,setVisible] = useState(18);
   const rowHeight = 64;
   const alphabetRailRef = useRef<HTMLDivElement>(null);
+  const alphabetDraggedRef = useRef(false);
+  const alphabetDraggingStateRef = useRef(false);
   const [alphabetDragging, setAlphabetDragging] = useState(false);
+  const [alphabetPointerY, setAlphabetPointerY] = useState<number | null>(null);
   const selectBrowseMode = useCallback((next: BrowseMode) => {
     setBrowseMode(next);
     setBrowseGroupKey("");
     setFolderPath("");
+    setCollectionPopup(null);
     setActiveInitial("");
     setTool("");
     if (next === "initial") {
@@ -1693,38 +1805,51 @@ export function Library({shared=false}:{shared?:boolean}) {
       setSortDir("asc");
     }
   }, []);
-  const jumpToInitial = useCallback((initial: string) => {
+  const jumpToInitial = useCallback((initial: string, behavior: ScrollBehavior = "smooth") => {
     const index = displayTracks.findIndex((track) => getTrackInitial(track.name) === initial);
     if (index >= 0) {
       setActiveInitial(initial);
-      viewport.current?.scrollTo({ top: index * rowHeight, behavior: "smooth" });
+      viewport.current?.scrollTo({ top: index * rowHeight, behavior });
     }
   }, [displayTracks]);
   const updateAlphabetFromPointer = useCallback((clientY: number) => {
     const rail = alphabetRailRef.current;
     if (!rail) return;
     const rect = rail.getBoundingClientRect();
-    const ratio = Math.min(0.999999, Math.max(0, (clientY - rect.top) / Math.max(1, rect.height)));
+    const pointerY = Math.min(Math.max(0, clientY - rect.top), rect.height);
+    const ratio = Math.min(0.999999, Math.max(0, pointerY / Math.max(1, rect.height)));
     const index = Math.min(BROWSE_INITIAL_ORDER.length - 1, Math.floor(ratio * BROWSE_INITIAL_ORDER.length));
     const initial = BROWSE_INITIAL_ORDER[index];
+    setAlphabetPointerY(pointerY);
     setActiveInitial(initial);
-    if (browseInitialNav[index]?.count) jumpToInitial(initial);
+    if (browseInitialNav[index]?.count) jumpToInitial(initial, "auto");
   }, [browseInitialNav, jumpToInitial]);
   const startAlphabetDrag = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     if (browseMode !== "initial") return;
     event.preventDefault();
+    alphabetDraggedRef.current = false;
+    alphabetDraggingStateRef.current = true;
     event.currentTarget.setPointerCapture(event.pointerId);
     setAlphabetDragging(true);
     updateAlphabetFromPointer(event.clientY);
   }, [browseMode, updateAlphabetFromPointer]);
   const moveAlphabetDrag = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    if (!alphabetDragging) return;
+    if (!alphabetDraggingStateRef.current) return;
     event.preventDefault();
+    alphabetDraggedRef.current = true;
     updateAlphabetFromPointer(event.clientY);
-  }, [alphabetDragging, updateAlphabetFromPointer]);
+  }, [updateAlphabetFromPointer]);
   const finishAlphabetDrag = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    alphabetDraggingStateRef.current = false;
     setAlphabetDragging(false);
+    setAlphabetPointerY(null);
+  }, []);
+  const ignoreDraggedAlphabetClick = useCallback((event: ReactMouseEvent<HTMLDivElement>) => {
+    if (!alphabetDraggedRef.current) return;
+    event.preventDefault();
+    event.stopPropagation();
+    alphabetDraggedRef.current = false;
   }, []);
   useEffect(()=>{
     const el=viewport.current;
@@ -1738,26 +1863,104 @@ export function Library({shared=false}:{shared?:boolean}) {
     setFirst(0);
   },[manage,search,searchScope,matchFilter,artistFilter,albumFilter,formatFilter,qualityFilter,browseMode,browseGroupKey,folderPath,sortField,sortDir]);
   const start=Math.min(first, Math.max(0,displayTracks.length-visible));
+  useEffect(() => {
+    const visibleTracks = displayTracks.slice(start, start + Math.min(visible, 8));
+    void Promise.all(visibleTracks.map(track => loadCloudMetadata(track)));
+  }, [displayTracks, loadCloudMetadata, start, visible]);
   const filtered=Boolean(searchScope!=="all"||matchFilter!=="all"||artistFilter||albumFilter||formatFilter||qualityFilter);
   const leaveManagement=()=>{
     setManage(false);setViewMode("all");setGroupBy("none");setSelectedGroupKey("");setMissingFilters([]);
   };
-  const renderTrack = (track: Track, index: number, positioned: boolean) => {
+  const openMatchedSong = useCallback(async (track: Track, trigger?: HTMLElement) => {
+    const metadata = cloudMetadataRef.current.get(track.id) || await loadCloudMetadata(track);
+    const id = metadata?.id || track.cloudId;
+    if (id) openSong(id, metadata, trigger);
+    else {
+      setInfo(track);
+      toast({ title: "这首歌暂未找到可靠的网易云匹配", description: "仍可使用本地播放和本地标签。", status: "info", duration: 2600 });
+    }
+  }, [loadCloudMetadata, toast]);
+  const openMatchedCatalog = useCallback(async (track: Track, kind: "artist" | "album", fallbackName: string) => {
+    const metadata = cloudMetadataRef.current.get(track.id) || await loadCloudMetadata(track);
+    if (!metadata) {
+      toast({ title: "网易云资料暂时不可用", status: "warning", duration: 2200 });
+      return;
+    }
+    if (kind === "album" && metadata.albumId && metadata.album) {
+      openCatalog({ kind, id: metadata.albumId, name: metadata.album });
+      return;
+    }
+    const artist = metadata.artistRefs?.find(item => item.name === getPrimaryArtist(track)) || metadata.artistRefs?.[0];
+    if (kind === "artist" && artist) {
+      openCatalog({ kind, id: artist.id, name: artist.name });
+      return;
+    }
+    toast({ title: `${fallbackName}的网易云入口暂不可用`, status: "info", duration: 2200 });
+  }, [loadCloudMetadata, toast]);
+  const cloudArtistCover = useCallback((card: BrowseCardModel) => {
+    const matchedTrack = card.tracks.find(track => cloudMetadataRef.current.has(track.id)) || card.tracks[0];
+    const metadata = matchedTrack ? cloudMetadataRef.current.get(matchedTrack.id) : undefined;
+    const artist = metadata?.artistRefs?.find(item => item.name === card.label) || metadata?.artistRefs?.[0];
+    return artist ? artistCoverUrls[artist.id] : undefined;
+  }, [artistCoverUrls]);
+  const cloudCoverUrlsFor = useCallback((card: BrowseCardModel) => {
+    const result: Record<string, string> = {};
+    for (const track of card.tracks) {
+      const coverUrl = cloudMetadataRef.current.get(track.id)?.coverUrl;
+      if (coverUrl) result[track.id] = coverUrl;
+    }
+    return result;
+  }, [refreshCloudMetadata]);
+  const renderTrack = (track: Track, index: number, positioned: boolean, total = displayTracks.length) => {
     const tier=getQualityTier(track);
-    return <div className={`library-track${positioned ? "" : " library-track-static"}`} role="listitem" key={track.id} aria-posinset={index+1} aria-setsize={displayTracks.length}
+    const matched = cloudMetadataRef.current.get(track.id);
+    const cloudId = matched?.id || track.cloudId;
+    const shownName = matched?.name || track.name;
+    const shownArtists = matched?.artists?.length ? matched.artists.join(" / ") : getArtistsText(track);
+    const shownAlbum = matched?.album || track.album;
+    return <div className={`library-track${positioned ? "" : " library-track-static"}`} role="listitem" key={track.id} aria-posinset={index+1} aria-setsize={total}
       style={positioned ? {top:index*rowHeight,height:rowHeight} : undefined} onContextMenu={shared?undefined:event=>{event.preventDefault();setInfo(track)}}>
-      <TrackCover key={track.id} id={track.id} name={track.name} hasCover={track.hasCover} boxSize="46px"/>
-      <button className="library-name" title={track.name} disabled={shared} onClick={()=>setInfo(track)}>
-        <strong>{track.name}</strong><span>{getArtistsText(track)}{track.album ? " · "+track.album : ""}</span>
-      </button>
+      <TrackCover key={track.id} id={track.id} name={track.name} hasCover={track.hasCover} cloudCoverUrl={cloudMetadataRef.current.get(track.id)?.coverUrl} boxSize="46px"/>
+      <Box className="library-name">
+        <button className="library-title" title={shownName} disabled={shared} onClick={event=>void openMatchedSong(track,event.currentTarget)}>
+          <strong>{shownName}</strong>
+        </button>
+        <span className="library-meta-line">
+          {cloudId && shownArtists ? <button type="button" className="library-meta-link" title={`查看歌手 ${shownArtists}`} onClick={()=>void openMatchedCatalog(track,"artist",shownArtists)}>{shownArtists}</button> : shownArtists}
+          {shownAlbum ? <>{" · "}{cloudId ? <button type="button" className="library-meta-link" title={`查看专辑 ${shownAlbum}`} onClick={()=>void openMatchedCatalog(track,"album",shownAlbum)}>{shownAlbum}</button> : shownAlbum}</> : null}
+        </span>
+      </Box>
       <span className="spec-hint" title={formatSpecLine(track)}>{QUALITY_META[tier].shortLabel}</span>
       <span>{formatDuration(track.seconds)}</span>
-      {shared?<span aria-hidden="true"/>:<button title="文件详情与标签编辑" className="file-more" aria-label={"文件详情 "+track.name} onClick={()=>setInfo(track)}>•••</button>}
+      {shared?<span aria-hidden="true"/>:<Box className="library-more-actions">
+        {cloudId && <FavoriteSongButton id={cloudId} name={shownName}/>}<button title="文件详情与标签编辑" className="file-more" aria-label={"文件详情 "+track.name} onClick={()=>setInfo(track)}>•••</button>
+      </Box>}
       <LibraryAdd id={track.id} name={track.name} busy={playingId===track.id} add={()=>void handlePlay(track)}/>
     </div>;
   };
-  const showBrowseTracks = browseMode === "folder" || Boolean(browseGroupKey);
-  const folderBreadcrumb = folderPath.split("/").filter(Boolean);
+  const showBrowseTracks = browseMode === "folder";
+  const folderPopupTrail = collectionPopup?.mode === "folder" ? collectionPopup.trail : [];
+  const folderPopupCurrent = folderPopupTrail.at(-1);
+  const folderPopupCards = useMemo(
+    () => folderPopupCurrent ? buildFolderBrowseCards(baseFilteredTracks, folderPopupCurrent.key) : [],
+    [baseFilteredTracks, folderPopupCurrent?.key],
+  );
+  const popupCard = collectionPopup?.mode === "folder"
+    ? folderPopupCurrent
+    : collectionPopup?.card;
+  const popupTracks = collectionPopup?.mode === "folder"
+    ? baseFilteredTracks.filter(track => getFolderPath(track) === folderPopupCurrent?.key)
+    : popupCard?.tracks || [];
+  const openBrowseCard = useCallback((card: BrowseCardModel) => {
+    if (browseMode === "folder") {
+      setFolderPath(card.key);
+      setCollectionPopup(null);
+    }
+    else if (browseMode === "artist" || browseMode === "album") {
+      const track = card.tracks[0];
+      if (track) void openMatchedCatalog(track, browseMode, card.label);
+    }
+  }, [browseMode, openMatchedCatalog]);
 
   return (
     <Box
@@ -1765,7 +1968,8 @@ export function Library({shared=false}:{shared?:boolean}) {
       className={manage?"mp-library management":"mp-library browse-library"} minH="0"
       display="flex"
       flexDirection="column"
-      overflow="hidden"
+      overflowY={browseMode === "folder" ? "auto" : "hidden"}
+      overflowX="hidden"
       bg={surfaceBg}
       borderWidth="1px"
       borderColor={panelBorder}
@@ -1899,7 +2103,7 @@ export function Library({shared=false}:{shared?:boolean}) {
             <Button size="sm" onClick={()=>{setManage(true);setTool("")}}>曲库管理</Button>
             {completion?.enabled && <Flex w="full" align="center" justify="space-between" gap={2}>
               <Text color="var(--win-muted)" fontSize="xs" role="status">
-                网易云已匹配 {completed} 首 · 仅补缺失项，不改原文件
+                网易云已匹配 {completed} 首 · 匹配与补全资料保存在本地，不改原文件
                 {completion.running ? ` · 补全中 ${completion.done}/${completion.total}` :
                   completion.total>0 ? ` · 上次补全 ${completion.updated} 首${completion.failed ? "，请求失败 "+completion.failed+" 首":""}` : ""}
               </Text>
@@ -1942,29 +2146,30 @@ export function Library({shared=false}:{shared?:boolean}) {
         </Flex>
         {libraryError && <Text role="alert">{libraryError}</Text>}
         {scanning && <Progress size="xs" isIndeterminate/>}
-        <Flex flex="1" minH="0" minW="0" direction="column" position="relative">
-          {browseMode !== "initial" && <Box className="library-collection-panel" flexShrink={0} maxH={{ base: "46%", md: "48%" }} overflowY="auto" px={{ base: 2, md: 3 }} py={2}>
-            {browseMode === "folder" && <Flex className="library-folder-breadcrumb" align="center" gap={1} mb={2} wrap="wrap">
-              <Button size="xs" variant={!folderPath ? "solid" : "ghost"} colorScheme={!folderPath ? "teal" : undefined} onClick={() => setFolderPath("")}>根目录</Button>
-              {folderBreadcrumb.map((segment, index) => {
-                const path = folderBreadcrumb.slice(0, index + 1).join("/");
-                return <Button key={path} size="xs" variant={path === folderPath ? "solid" : "ghost"} colorScheme={path === folderPath ? "teal" : undefined} onClick={() => setFolderPath(path)}>› {segment}</Button>;
+        <Flex flex={browseMode === "folder" ? "none" : "1"} minH={browseMode === "folder" ? "auto" : "0"} minW="0" direction="column" position="relative">
+          {browseMode !== "initial" && <Box className="library-collection-panel" flex={browseMode === "folder" ? "none" : "1 1 auto"} minH="0" maxH={browseMode === "folder" ? undefined : undefined} overflowY={browseMode === "folder" ? "visible" : "auto"} px={{ base: 2, md: 3 }} py={2}>
+            {browseMode === "folder" && folderPath && <Flex className="library-folder-breadcrumb" align="center" gap={1} mb={2} wrap="wrap">
+              {folderPath.split("/").filter(Boolean).map((part, index, parts) => {
+                const path = parts.slice(0, index + 1).join("/");
+                return <Button key={path} size="xs" variant={index === parts.length - 1 ? "solid" : "ghost"} colorScheme={index === parts.length - 1 ? "teal" : undefined} onClick={() => setFolderPath(path)}>{index > 0 ? "› " : ""}{part}</Button>;
               })}
-              {!!folderPath && <Button size="xs" variant="ghost" ml="auto" onClick={() => setFolderPath(folderBreadcrumb.slice(0, -1).join("/"))}>‹ 上一级</Button>}
+              <Button size="xs" variant="ghost" ml="auto" onClick={() => setFolderPath(folderPath.split("/").filter(Boolean).slice(0, -1).join("/"))}>‹ 上一级</Button>
             </Flex>}
             {browseCards.length > 0 ? <SimpleGrid className="library-browse-grid" columns={{ base: 3, sm: 4, md: 5, lg: 6 }} spacing={{ base: 2, md: 3 }}>
               {browseCards.map(card => <LibraryBrowseCard
                 key={card.key}
                 card={card}
-                active={browseMode === "folder" ? folderPath === card.key : browseGroupKey === card.key}
-                onClick={() => browseMode === "folder" ? setFolderPath(card.key) : setBrowseGroupKey(card.key)}
+                active={browseMode === "folder" && card.key === folderPath}
+                cloudCoverUrl={browseMode === "artist" ? cloudArtistCover(card) : undefined}
+                cloudCoverUrls={cloudCoverUrlsFor(card)}
+                onClick={() => openBrowseCard(card)}
               />)}
             </SimpleGrid> : <Text className="library-collection-empty" textAlign="center" py={5} fontSize="sm" color="var(--win-muted)">
               {browseMode === "folder" ? "当前文件夹没有下一级目录" : "没有可显示的分组"}
             </Text>}
           </Box>}
-          <Box className="library-list-stage" flex="1" minH="0" position="relative">
-            <div role="list" aria-label="本地曲目" className="soft-scroll library-scroll" ref={viewport}
+          {(browseMode === "initial" || showBrowseTracks) && <Box className="library-list-stage" flex={browseMode === "folder" ? "none" : "1"} minH={browseMode === "folder" ? "auto" : "0"} position="relative">
+            <div role="list" aria-label="本地曲目" className={`soft-scroll library-scroll${browseMode === "folder" ? " folder-unified-scroll" : ""}`} ref={viewport}
               onScroll={e=>{
                 const next = Math.max(0,Math.floor(e.currentTarget.scrollTop/rowHeight)-5);
                 setFirst(next);
@@ -1973,7 +2178,6 @@ export function Library({shared=false}:{shared?:boolean}) {
                   if (current) setActiveInitial(getTrackInitial(current.name));
                 }
               }}>
-              {browseMode !== "initial" && !showBrowseTracks && <Center minH="180px" px={5} textAlign="center"><Text fontSize="sm" color="var(--win-muted)">选择上方的封面卡片查看歌曲</Text></Center>}
               {displayTracks.length===0 && (browseMode === "initial" || showBrowseTracks) && <Text textAlign="center" py={12}>{loading?"正在读取曲库…":hasActiveFilters?"没有匹配的歌曲":shared?"共享曲库暂时没有歌曲":"曲库暂无歌曲，可从更多菜单扫描"}</Text>}
               {browseMode === "initial" ? <div style={{height:displayTracks.length*rowHeight,position:"relative"}}>
                 {displayTracks.slice(start,start+visible).map((track,i)=>renderTrack(track,start+i,true))}
@@ -1985,18 +2189,22 @@ export function Library({shared=false}:{shared?:boolean}) {
               ref={alphabetRailRef}
               className="library-alphabet-rail"
               data-dragging={alphabetDragging || undefined}
-              role="listbox"
+              role="navigation"
               aria-label="首字母快速滚动"
               onPointerDown={startAlphabetDrag}
               onPointerMove={moveAlphabetDrag}
               onPointerUp={finishAlphabetDrag}
               onPointerCancel={finishAlphabetDrag}
+              onLostPointerCapture={finishAlphabetDrag}
+              onClick={ignoreDraggedAlphabetClick}
+              style={alphabetPointerY === null ? undefined : {"--alphabet-pointer-y": `${alphabetPointerY}px`} as React.CSSProperties}
             >
               {browseInitialNav.map(item => <Button
                 key={item.key}
                 size="xs"
                 variant={activeInitial === item.key ? "solid" : "ghost"}
                 colorScheme={activeInitial === item.key ? "teal" : undefined}
+                data-active={activeInitial === item.key || undefined}
                 data-empty={!item.count || undefined}
                 aria-disabled={!item.count || undefined}
                 aria-label={`跳转到 ${item.key}${item.count ? `，${item.count} 首` : "，没有歌曲"}`}
@@ -2005,7 +2213,7 @@ export function Library({shared=false}:{shared?:boolean}) {
               >{item.key}</Button>)}
               {alphabetDragging && activeInitial && <Box className="library-alphabet-bubble" aria-live="polite">{activeInitial}</Box>}
             </Box>}
-          </Box>
+          </Box>}
         </Flex>
         </div>
         <Modal isOpen={!!info} onClose={()=>setInfo(null)} isCentered scrollBehavior="inside">
@@ -2024,6 +2232,64 @@ export function Library({shared=false}:{shared?:boolean}) {
               }}/>}
             </VStack></ModalBody>
             <ModalFooter><Button onClick={()=>{openEditModal(info)}}>编辑信息</Button></ModalFooter></>}
+          </ModalContent>
+        </Modal>
+        <Modal isOpen={Boolean(collectionPopup)} onClose={()=>setCollectionPopup(null)} isCentered size="4xl" scrollBehavior="inside">
+          <ModalOverlay />
+          <ModalContent containerProps={{zIndex:1551}} className="catalog-modal record-window" mx={{ base: 2, md: 6 }} my={4} h="min(88dvh, 920px)" maxH="calc(100dvh - 32px)" borderRadius="24px" overflow="hidden">
+            <ModalHeader flexShrink={0} borderBottom="1px solid var(--line)" py={4} pr={14}>
+              {collectionPopup?.mode === "artist" ? "歌手主页" : collectionPopup?.mode === "folder" ? "文件夹" : "专辑详情"}
+            </ModalHeader>
+            <ModalCloseButton />
+            {collectionPopup && popupCard && <ModalBody p={0} overflowY="auto" className="soft-scroll">
+              <Box className="catalog-page" data-kind={collectionPopup.mode === "artist" ? "artist" : "album"} p={{ base: 4, md: 7 }}>
+                <Flex className="catalog-hero" gap={{ base: 4, md: 6 }} align="center">
+                  <Box className="sleeve" flexShrink={0} w={{ base: "104px", md: "168px" }} aspectRatio={1}>
+                    <Box className="catalog-hero-art" w="full" h="full" borderRadius={collectionPopup.mode === "artist" ? "50%" : "18px"} overflow="hidden">
+                    <LibraryBrowseCover
+                      card={popupCard}
+                      cloudCoverUrl={collectionPopup.mode === "artist" ? cloudArtistCover(popupCard) : undefined}
+                      cloudCoverUrls={cloudCoverUrlsFor(popupCard)}
+                    />
+                    </Box>
+                  </Box>
+                  <Box minW={0}>
+                    <Text as="h2" fontSize={{ base: "22px", md: "32px" }} fontWeight="700" lineHeight="1.24" overflowWrap="anywhere">{popupCard.label}</Text>
+                    <Text fontSize="sm" color="gray.500" mt={3} noOfLines={2}>
+                      {collectionPopup.mode === "folder" ? `${popupCard.count} 首歌曲` : `${popupCard.subtitle || "未知艺人"} · ${popupCard.count} 首歌曲`}
+                    </Text>
+                  </Box>
+                </Flex>
+                {collectionPopup.mode === "folder" && <Flex className="library-folder-breadcrumb" align="center" gap={1} mt={6} wrap="wrap">
+                  {folderPopupTrail.map((folder, index) => <Button
+                    key={folder.key}
+                    size="xs"
+                    variant={index === folderPopupTrail.length - 1 ? "solid" : "ghost"}
+                    colorScheme={index === folderPopupTrail.length - 1 ? "teal" : undefined}
+                    onClick={() => setCollectionPopup({ mode: "folder", trail: folderPopupTrail.slice(0, index + 1) })}
+                  >{index === 0 ? folder.label : `› ${folder.label}`}</Button>)}
+                  {folderPopupTrail.length > 1 && <Button size="xs" variant="ghost" ml="auto" onClick={() => setCollectionPopup({ mode: "folder", trail: folderPopupTrail.slice(0, -1) })}>‹ 上一级</Button>}
+                </Flex>}
+                {collectionPopup.mode === "folder" && folderPopupCards.length > 0 && <Box mt={6}>
+                  <Text fontSize="md" fontWeight="700" mb={2}>子文件夹</Text>
+                  <SimpleGrid className="library-browse-grid" columns={{ base: 3, sm: 4, md: 5 }} spacing={{ base: 2, md: 3 }}>
+                    {folderPopupCards.map(card => <LibraryBrowseCard
+                      key={card.key}
+                      card={card}
+                      active={false}
+                      cloudCoverUrls={cloudCoverUrlsFor(card)}
+                      onClick={() => setCollectionPopup({ mode: "folder", trail: [...folderPopupTrail, card] })}
+                    />)}
+                  </SimpleGrid>
+                </Box>}
+                <Box className="track-section" mt={7}>
+                  <Text fontSize="md" fontWeight="700" mb={2}>{collectionPopup.mode === "folder" ? "当前文件夹歌曲" : "全部歌曲"}</Text>
+                  {popupTracks.length > 0
+                    ? <Box>{popupTracks.map((track, index) => renderTrack(track, index, false, popupTracks.length))}</Box>
+                    : <Text color="var(--win-muted)" py={5}>{collectionPopup.mode === "folder" ? "当前文件夹没有直接歌曲" : "暂无歌曲"}</Text>}
+                </Box>
+              </Box>
+            </ModalBody>}
           </ModalContent>
         </Modal>
       </> : <>

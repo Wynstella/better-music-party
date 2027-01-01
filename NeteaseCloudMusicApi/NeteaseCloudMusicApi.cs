@@ -701,27 +701,51 @@ public partial class NeteaseCloudMusicApi : IMusicApi
             .Select(x => new MusicServiceUser(x!["userId"]!.GetValue<long>().ToString(), (string)x["nickname"]!));
     }
 
-    public async Task<IEnumerable<PlayList>> GetUserPlayListAsync(string userIdentifier)
-    {
-        var resp = await _http.GetStringAsync(_url + $"/user/playlist?realIP=183.232.239.22&uid={userIdentifier}&cookie={GetCookieEncoded()}");
-        var j = JsonNode.Parse(resp)!;
-        if ((int)j["code"]! != 200)
-            throw new Exception($"Unable to get user playlist, message: ${resp}");
+    public Task<IEnumerable<PlayList>> GetUserPlayListAsync(string userIdentifier) =>
+        Playlists(userIdentifier, "", default);
 
-        return from b in j["playlist"]!.AsArray()
-            let id = b["id"].GetValue<long>().ToString()
-            let name = (string)b["name"]
-            select new PlayList(id, name);
+    public async Task<IEnumerable<PlayList>> VisitorPlaylists(string cookie, CancellationToken ct) =>
+        await Playlists(await VisitorAccount(cookie, ct), cookie, ct);
+
+    private async Task<IEnumerable<PlayList>> Playlists(string uid, string cookie, CancellationToken ct)
+    {
+        if (uid.Length is < 1 or > 20 || !uid.All(char.IsAsciiDigit)) throw new ArgumentException(nameof(uid));
+        var pages = new List<PlayList>();
+        var seen = new HashSet<string>();
+        const int limit = 100;
+        for (int offset = 0; ; )
+        {
+            var root = await VisitorRequest($"user/playlist?nonce={Guid.NewGuid():N}", new {
+                uid, cookie, offset, limit, includeVideo = true, timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+            }, ct);
+            var rows = root["playlist"]!.AsArray();
+            if (rows.Count == 0) break;
+            var before = pages.Count;
+            foreach (var row in rows)
+            {
+                var key = row?["id"]?.ToString();
+                if (string.IsNullOrEmpty(key) || !seen.Add(key)) continue;
+                pages.Add(new PlayList(key, row!["name"]?.ToString() ?? "", row["coverImgUrl"]?.ToString(),
+                    row["trackCount"]?.GetValue<int>() ?? 0));
+            }
+            if (root["more"]?.GetValue<bool>() == false || (root["more"] == null && rows.Count < limit)) break;
+            if (before == pages.Count || offset >= 20000) throw new InvalidOperationException("Incomplete playlist pagination.");
+            offset += rows.Count;
+        }
+        return pages;
     }
 
-    public async Task<IEnumerable<Music>> GetMusicsByPlaylistAsync(string id, int offset = 0)
-    {
-        var resp = await _http.GetStringAsync(_url + $"/playlist/track/all?realIP=183.232.239.22&id={id}&limit=10&offset={offset}&cookie={GetCookieEncoded()}");
-        var j = JsonNode.Parse(resp)!;
-        if ((int)j["code"]! != 200)
-            throw new Exception($"Unable to get playlist musics, message: {resp}");
+    public Task<IEnumerable<Music>> GetMusicsByPlaylistAsync(string id, int offset = 0) =>
+        PlaylistPage(id, offset, "", default);
 
-        return j["songs"]!.AsArray().Select(song => ReadSong(song!));
+    public async Task<IEnumerable<Music>> PlaylistPage(string id, int offset, string cookie, CancellationToken ct)
+    {
+        if (id.Length is < 1 or > 20 || !id.All(char.IsAsciiDigit) || offset < 0)
+            throw new ArgumentException(nameof(id));
+        var result = await VisitorRequest($"playlist/track/all?nonce={Guid.NewGuid():N}", new {
+            id, cookie, offset, limit = 10, timestamp = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()
+        }, ct);
+        return result["songs"]!.AsArray().Select(song => ReadSong(song!)).ToArray();
     }
 
     public sealed record VisitorQrLoginStatus(string State, string? Cookie = null, string? Identifier = null, string? Name = null, long Generation = 0);

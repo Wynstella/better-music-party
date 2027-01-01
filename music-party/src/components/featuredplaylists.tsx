@@ -140,7 +140,7 @@ function PlaylistCard({ item, onOpen }: { item: PlaylistCardItem; onOpen: OpenCa
       ? '点击查看歌曲'
     : loading ? '正在读取封面…' : songs.length ? `${songs.length} 首歌曲` : '打开后读取歌曲';
 
-  return <button ref={cardRef} type="button" className="catalog-album featured-playlist-card" data-playlist-type={item.playlistType} data-cover-loading={loading || undefined} aria-label={`打开歌单 ${item.name}`} onClick={open}>
+  return <button ref={cardRef} type="button" className="catalog-album featured-playlist-card" aria-label={`打开歌单 ${item.name}`} onClick={open}>
     <Box aspectRatio={1} overflow="hidden" borderRadius="14px" bg="var(--accent-soft)">
       <PlaylistCover songs={songs} name={item.name} playlistId={item.id} />
     </Box>
@@ -151,7 +151,7 @@ function PlaylistCard({ item, onOpen }: { item: PlaylistCardItem; onOpen: OpenCa
 }
 
 export function PlaylistCardGrid({ items, onOpen }: { items: PlaylistCardItem[]; onOpen: OpenCatalog }) {
-  return <SimpleGrid className="featured-playlist-grid" aria-label="我的歌单卡片" columns={{ base: 2, md: 3 }} spacing={{ base: 3, md: 5 }}>
+  return <SimpleGrid aria-label="我的歌单卡片" columns={{ base: 2, md: 3 }} spacing={{ base: 3, md: 5 }}>
     {items.map(item => <PlaylistCard key={`${item.apiName}-${item.playlistType}-${item.id}`} item={item} onOpen={onOpen} />)}
   </SimpleGrid>;
 }

@@ -6,6 +6,8 @@ import {OrderButton} from './songrows';
 import {ModalContent,WindowOverlay as ModalOverlay} from './windowmotion';
 import {RequestText} from './today';
 import { Share } from './studio';
+import { openCatalog } from './studio';
+import type { ArtistReference } from '../api/api';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent, KeyboardEvent } from 'react';
 import {
@@ -44,6 +46,8 @@ export interface Song {
   artists: string[];
   coverUrl?: string;
   album?: string;
+  albumId?: string;
+  artistRefs?: ArtistReference[];
 }
 
 export interface SongDetailData {
@@ -90,6 +94,14 @@ function normalizeSong(value: unknown): Song | null {
   }
   if (typeof record.album === 'string' && record.album.trim()) {
     song.album = record.album.trim();
+  }
+  if (typeof record.albumId === 'string' && /^\d{1,20}$/.test(record.albumId)) song.albumId = record.albumId;
+  if (Array.isArray(record.artistRefs)) {
+    song.artistRefs = record.artistRefs.filter((item): item is ArtistReference => {
+      if (!item || typeof item !== 'object') return false;
+      const value = item as Record<string, unknown>;
+      return typeof value.id === 'string' && /^\d{1,20}$/.test(value.id) && typeof value.name === 'string';
+    }).map(item => ({ id: item.id, name: item.name.trim() })).filter(item => item.name);
   }
   return song;
 }
@@ -518,7 +530,7 @@ export function SongDetail({
     [data, id, togglingBlock],
   );
 
-  const artistsLabel = data ? data.song.artists.join(' / ') : '';
+  const artistEntries = data?.song.artistRefs?.length ? data.song.artistRefs : (data?.song.artists ?? []).map(name => ({ id: '', name }));
 
   return (
     <Modal
@@ -680,15 +692,18 @@ export function SongDetail({
                     {data.song.name}
                   </Heading>
 
-                  {artistsLabel && (
+                  {artistEntries.length > 0 && (
                     <Text fontSize="md" color={textSecondary} lineHeight="1.5">
-                      {artistsLabel}
+                      {artistEntries.map((artist, index) => <span key={`${artist.id}-${index}`}>
+                        {index > 0 && <span aria-hidden="true"> / </span>}
+                        {/^\d{1,20}$/.test(artist.id) ? <button type="button" className="music-text-link" onClick={() => openCatalog({ kind: 'artist', id: artist.id, name: artist.name })}>{artist.name}</button> : artist.name}
+                      </span>)}
                     </Text>
                   )}
 
                   {data.song.album && (
                     <Text fontSize="sm" color={textMuted} lineHeight="1.5">
-                      专辑：{data.song.album}
+                      专辑：{data.song.albumId && /^\d{1,20}$/.test(data.song.albumId) ? <button type="button" className="music-text-link" onClick={() => openCatalog({ kind: 'album', id: data.song.albumId!, name: data.song.album! })}>{data.song.album}</button> : data.song.album}
                     </Text>
                   )}
 
