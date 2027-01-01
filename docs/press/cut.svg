@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="200" viewBox="0 0 1200 200" role="img" aria-label="Track transition in milliseconds / text, sleeve, colour"><title>Track transition in milliseconds / text, sleeve, colour</title>
+<rect x="0" y="0" width="1200" height="200" fill="#f5f2e8"/>
+<rect x="0" y="0" width="1200" height="3" fill="#161714"/>
+<rect x="0" y="197" width="1200" height="3" fill="#161714"/>
+<text x="24" y="39" font-family="Consolas,'Liberation Mono',monospace" font-size="20" font-weight="700" fill="#161714" letter-spacing="0" text-anchor="start">CUT   /   MS</text>
+<text x="204" y="39" font-family="Consolas,'Liberation Mono',monospace" font-size="19" font-weight="700" fill="#161714" letter-spacing="0" text-anchor="middle">0</text>
+<text x="1024" y="39" font-family="Consolas,'Liberation Mono',monospace" font-size="19" font-weight="700" fill="#161714" letter-spacing="0" text-anchor="middle">820</text>
+<path d="M204 48L204 59" stroke="#161714" stroke-width="1.4"/>
+<path d="M224 48L224 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M244 48L244 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M264 48L264 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M284 48L284 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M304 48L304 59" stroke="#161714" stroke-width="1.4"/>
+<path d="M324 48L324 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M344 48L344 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M364 48L364 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M384 48L384 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M404 48L404 59" stroke="#161714" stroke-width="1.4"/>
+<text x="404" y="39" font-family="Consolas,'Liberation Mono',monospace" font-size="18" font-weight="700" fill="#161714" letter-spacing="0" text-anchor="middle">200</text>
+<path d="M424 48L424 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M444 48L444 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M464 48L464 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M484 48L484 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M504 48L504 59" stroke="#161714" stroke-width="1.4"/>
+<path d="M524 48L524 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M544 48L544 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M564 48L564 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M584 48L584 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M604 48L604 59" stroke="#161714" stroke-width="1.4"/>
+<text x="604" y="39" font-family="Consolas,'Liberation Mono',monospace" font-size="18" font-weight="700" fill="#161714" letter-spacing="0" text-anchor="middle">400</text>
+<path d="M624 48L624 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M644 48L644 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M664 48L664 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M684 48L684 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M704 48L704 59" stroke="#161714" stroke-width="1.4"/>
+<path d="M724 48L724 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M744 48L744 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M764 48L764 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M784 48L784 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M804 48L804 59" stroke="#161714" stroke-width="1.4"/>
+<text x="804" y="39" font-family="Consolas,'Liberation Mono',monospace" font-size="18" font-weight="700" fill="#161714" letter-spacing="0" text-anchor="middle">600</text>
+<path d="M824 48L824 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M844 48L844 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M864 48L864 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M884 48L884 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M904 48L904 59" stroke="#161714" stroke-width="1.4"/>
+<path d="M924 48L924 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M944 48L944 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M964 48L964 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M984 48L984 53" stroke="#161714" stroke-width="1.4"/>
+<path d="M1004 48L1004 59" stroke="#161714" stroke-width="1.4"/>
+<path d="M1024 48L1024 59" stroke="#161714" stroke-width="1.4"/>
+<text x="24" y="89" font-family="Consolas,'Liberation Mono',monospace" font-size="22" font-weight="800" fill="#161714" letter-spacing="0" text-anchor="start">TEXT</text>
+<rect x="204" y="68" width="820" height="25" fill="#ded9cf"/>
+<rect x="204" y="68" width="600" height="25" fill="#161714"/>
+<path d="M804 65L804 96" stroke="#161714" stroke-width="2.6"/>
+<text x="1173" y="90" font-family="Consolas,'Liberation Mono',monospace" font-size="24" font-weight="700" fill="#161714" letter-spacing="0" text-anchor="end">600 ms</text>
+<text x="24" y="130" font-family="Consolas,'Liberation Mono',monospace" font-size="22" font-weight="800" fill="#161714" letter-spacing="0" text-anchor="start">SLEEVE</text>
+<rect x="204" y="109" width="820" height="25" fill="#ded9cf"/>
+<rect x="204" y="109" width="640" height="25" fill="#ff5026"/>
+<path d="M844 106L844 137" stroke="#161714" stroke-width="2.6"/>
+<text x="1173" y="131" font-family="Consolas,'Liberation Mono',monospace" font-size="24" font-weight="700" fill="#161714" letter-spacing="0" text-anchor="end">640 ms</text>
+<text x="24" y="171" font-family="Consolas,'Liberation Mono',monospace" font-size="22" font-weight="800" fill="#161714" letter-spacing="0" text-anchor="start">COLOUR</text>
+<rect x="204" y="150" width="820" height="25" fill="#ded9cf"/>
+<rect x="204" y="150" width="820" height="25" fill="#005900"/>
+<defs><linearGradient id="tone"><stop stop-color="#FF807E"/><stop offset="1" stop-color="#6AD964"/></linearGradient></defs><rect x="204" y="150" width="820" height="25" fill="url(#tone)"/>
+<path d="M1024 147L1024 178" stroke="#161714" stroke-width="2.6"/>
+<text x="1173" y="172" font-family="Consolas,'Liberation Mono',monospace" font-size="24" font-weight="700" fill="#161714" letter-spacing="0" text-anchor="end">820 ms</text>
+
+</svg>

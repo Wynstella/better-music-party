@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="32" viewBox="0 0 1200 32" role="img" aria-label="End of side"><title>End of side</title>
+<path d="M0 16L557 16" stroke="#938e84" stroke-width="1.5"/>
+<path d="M643 16L1200 16" stroke="#938e84" stroke-width="1.5"/>
+<g transform="translate(600 16) rotate(8)"><path d="M0 -15V15" stroke-width="6.1499999999999995" stroke="#ff5026" transform="rotate(0)"/><path d="M0 -15V15" stroke-width="6.1499999999999995" stroke="#ff5026" transform="rotate(45)"/><path d="M0 -15V15" stroke-width="6.1499999999999995" stroke="#ff5026" transform="rotate(90)"/><path d="M0 -15V15" stroke-width="6.1499999999999995" stroke="#ff5026" transform="rotate(135)"/></g><path d="M0 6L0 26" stroke="#938e84" stroke-width="1.5"/>
+<path d="M8 6L8 26" stroke="#938e84" stroke-width="1.5"/>
+<path d="M16 6L16 26" stroke="#938e84" stroke-width="1.5"/>
+<path d="M24 6L24 26" stroke="#938e84" stroke-width="1.5"/>
+<path d="M32 6L32 26" stroke="#938e84" stroke-width="1.5"/>
+<path d="M1166 6L1166 26" stroke="#938e84" stroke-width="1.5"/>
+<path d="M1174 6L1174 26" stroke="#938e84" stroke-width="1.5"/>
+<path d="M1182 6L1182 26" stroke="#938e84" stroke-width="1.5"/>
+<path d="M1190 6L1190 26" stroke="#938e84" stroke-width="1.5"/>
+<path d="M1198 6L1198 26" stroke="#938e84" stroke-width="1.5"/>
+
+</svg>

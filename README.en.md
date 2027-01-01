@@ -1,152 +1,306 @@
-# Better Music Party
+<div><a name="cover"></a></div>
 
-[简体中文](README.md) · **English**　|　[Changelog](CHANGELOG.md) · [Releases](https://github.com/Wynstella/better-music-party/releases) · [Report an issue](https://github.com/Wynstella/better-music-party/issues)
+<h1 align="center"><img src="docs/cover.webp" width="100%" alt="Better Music Party · A self-hosted listening room · Nurture by Porter Robinson and the light-mode palette"></h1>
 
-[![Build and two-client playback tests](https://github.com/Wynstella/better-music-party/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/Wynstella/better-music-party/actions/workflows/build.yml) [![Source version](https://img.shields.io/badge/source-Beta%203.0-65538b)](https://github.com/Wynstella/better-music-party/tree/beta3.0)
+**Better Music Party (音趴)** is a listening room you can host on a computer or server. Share a link and friends can hear the same part of the same song, take turns picking tracks and chat in a browser.
 
-Host a listening room and send friends a link. Take turns picking songs, follow the same lyrics, and drop a timestamp into chat when your favorite part comes on. Everyone can choose their own audio quality, adjust the volume, or pause locally.
+We started this project because so many listening rooms feel like chat apps with a play bar. The controls crowd the screen, and after a while we’d rather close the window. Some of our favourite standalone players, meanwhile, only let us listen on our own.
 
-![Four listeners sharing a song, with synchronized lyrics, album artwork, chat and playback controls](docs/screenshots/room.jpg)
+> We wanted both. **First, a player we’d happily leave on screen all day.** Then a room we could invite friends into.
 
-*These screenshots show the Chinese interface in Beta 3.0. The listeners, chat, songs, artwork and statistics are fictional. Click any screenshot for a larger view.*
+<p align="center"><samp><b>SIDE A</b></samp> <sub><a href="#colour">Colour</a> / <a href="#type">Lyrics</a> / <a href="#motion">Motion</a></sub><br>
+<samp><b>SIDE B</b></samp> <sub><a href="#library">Library</a> / <a href="#room">Room</a> / <a href="#host">Setup</a></sub></p>
 
-[Join a room](#join) · [Host a room](#host) · [Invite friends](#invite) · [Audio helper](#audio) · [Privacy and upgrades](#privacy) · [Troubleshooting](#faq)
+<p align="center"><sub><a href="docs/guide.en.md">Guide</a> · <a href="#host">Get started</a> · <a href="https://github.com/Wynstella/better-music-party/blob/main/CHANGELOG.md">Changes</a> · <a href="README.md">简体中文</a></sub></p>
 
-<a name="join"></a>
-## Joining a friend’s room
+<p align="center">
+  <a href="#colour"><img src="docs/press/side-a.svg" width="100%" alt="Side A"></a>
+</p>
 
-1. Open the invitation link in your browser. If autoplay is blocked, hover over the progress bar at the bottom and press Play.
-2. Click **点歌** (Request a song) in the lower left. Search by title, browse playlists, or drop in a local audio file with a matching `.lrc` file. Playback continues while you browse artists and albums.
-3. Click **＋** to queue a song. **再点** means someone in the room already requested it today. Open the list at the right end of the playback bar to see who picked each song and when it should start.
-4. To save a song, open **账号与设置 → 账号与歌单** (Settings → Account and playlists) and scan the QR code with your NetEase Cloud Music account. The thumbs-up is a room reaction. The heart saves a track to your own NetEase favorites.
+<a name="colour"></a>
 
-| Pick songs from an album | See what’s playing next |
-| --- | --- |
-| [![Album details, favorites and whole-album requests](docs/screenshots/album.jpg)](docs/screenshots/album.jpg) | [![Upcoming songs with requester names and estimated start times](docs/screenshots/queue.jpg)](docs/screenshots/queue.jpg) |
+## <sub><img src="docs/press/a1.svg" width="57" alt="A1"></sub> Colours from the sleeve
 
-The host can play requests in order or rotate between listeners, and optionally start recommendations when the queue runs out. By default, the host controls room-wide pause, skipping, seeking, reordering and removing other listeners’ requests. The host can delegate selected controls to guests.
+The player keeps the track title and lyrics on the left, the album cover on the right and a translucent strip of controls at the bottom. The rest of the screen belongs to a slowly shifting gradient drawn from the cover.
 
-## Beta 3.0 · Your music profile
+Blurring the sleeve or picking its brightest colour can go wrong in two ways. A vivid album can drown out the text. A mostly white or grey sleeve can turn the whole page the colour of a tiny mark in one corner.
 
-Click your avatar in the upper right to open **我的音乐档案** (My music profile). The gear opens settings.
+We work in **OKLCH** so we can adjust lightness and chroma while keeping a close hold on the hue. That gives very different covers a similar range of contrast.
 
-| Listening report · Turquoise | Music profile · Twilight vinyl |
-| --- | --- |
-| [![Listening calendar, daily totals and activity by hour](docs/screenshots/report.jpg)](docs/screenshots/report.jpg) | [![Listening patterns, estimated tempo and cover colors](docs/screenshots/portrait.jpg)](docs/screenshots/portrait.jpg) |
+<p align="center">
+  <a href="docs/screenshots/fantasy.jpg"><img src="docs/screenshots/fantasy.jpg" width="100%" alt="Simple Love by Jay Chou in light mode, with a deep red credit on the left and Fantasy on the right"></a><br>
+  <img src="docs/press/fantasy.svg" width="100%" alt="Background #FF9B97, #9A9893, #FFD598, #FF807E. Ink #9D0000. Glow #D9072F.">
+</p>
 
-- **Revisit a day.** In **一起听报告**, choose the past seven days, this month, this year or all time. Click a date to revisit the music. See who listened with you, your top tracks and artists, then export a shareable image in one of three styles.
-- **Explore your listening habits.** Opt into the profile and individual NetEase categories under **隐私与数据** (Privacy and data). Opening **网易云** or **音乐画像** automatically loads approved categories. Results stay in tab memory for ten minutes. Click **刷新已授权栏目** to refresh. Available categories include charts, recent tracks and albums, favorites and playlists. Tempo and lyric language are estimates. Small samples use bars instead of a radar chart.
-- **Understand the totals.** NetEase favorites do not add to room listening time. The Played tab resets daily, while the calendar keeps past sessions. Earlier totals carry over. Per-track personal records start when you upgrade to 3.0. Days follow Beijing time (UTC+8).
+<p align="center"><sub><samp>01 — 04</samp>　Background　 /　 <samp>05</samp>　Ink in light mode　 /　 <samp>06</samp>　Glow in dark mode</sub></p>
 
-[Report and consent details in Chinese](docs/beta-3.0.md)
+The player measures the distribution of lightness and the average chroma across the sleeve. The most common candidate becomes the **base**. The **secondary** colour depends on both coverage and hue distance. A **highlight** and a **blend** of base and accent complete the set.
 
-<a name="host"></a>
-## Hosting a room
+Light mode keeps those four colours in a relatively bright range. Switch to [dark mode](docs/screenshots/fantasy-dark.jpg) and the player rearranges the lightness of the four swatches while keeping the hues of the original artwork.
 
-One server instance hosts one room. Only the host needs to follow these steps. Guests can join with a browser.
+<sub><img src="docs/press/ink.svg" width="20" alt=""></sub> **Ink**　`#9D0000`　In light mode the player darkens the accent until the current line stands out against pale pinks and greens.
 
-| Goal | Start here | Default address |
-| --- | --- | --- |
-| Run the 3.0 web interface on Windows | [Build from source](#windows) | `127.0.0.1:5000` |
-| Deploy on a server | [Docker Compose](#docker) | `127.0.0.1:2706` |
-| Skip developer tools | [Windows binary](#release) | `127.0.0.1:5000` |
+<sub><img src="docs/press/glow.svg" width="20" alt=""></sub> **Glow**　`#D9072F`　In dark mode the current lyric and the halo around the sleeve use a brighter accent mixed with a little cool white.
 
-> **Version note**　This guide covers Beta 3.0 on `main`. At the time of writing, the latest prebuilt Windows package is Beta 2.0 and has fewer features. GitHub’s automatic Source code archives require a build.
+<p align="center">
+  <a href="docs/screenshots/chopin.jpg"><img src="docs/screenshots/chopin.jpg" width="49%" alt="Nocturne by Jay Chou with a grey backdrop"></a>
+  <a href="docs/screenshots/good-faith.jpg"><img src="docs/screenshots/good-faith.jpg" width="49%" alt="No Fear No More by Madeon against turquoise"></a><br>
+  <img src="docs/press/editions.svg" width="100%" alt="Background colours from November’s Chopin and Good Faith">
+</p>
 
-<a name="windows"></a>
-### Windows from source
+<p align="center"><sub><b>Left</b>　Jay Chou · 夜曲 · <i>November’s Chopin</i>　 /　 <b>Right</b>　Madeon · No Fear No More · <i>Good Faith</i></sub></p>
 
-Install Git, Node.js 24 and the .NET 10 SDK. Have a working NetEase Cloud Music account ready. Run these commands in PowerShell. If you already have a checkout, start at the pnpm installation step from the repository root.
+We deliberately count white and neutral pixels. The pale sky on *November’s Chopin* gives the background a warm grey cast. A black-and-white cover puts a tight cap on how colourful the backdrop can get.
 
-```powershell
-git clone https://github.com/Wynstella/better-music-party.git
-cd better-music-party
-npm install -g pnpm@11.21.0
-cd music-party
-pnpm install --frozen-lockfile
-pnpm build
-cd ..
-dotnet build MusicParty/MusicParty.csproj -c Release
-dotnet publish MusicPartyLauncher/MusicPartyLauncher.csproj -c Release -r win-x64 --self-contained true -o MusicPartyLauncher/publish
-.\MusicPartyLauncher\publish\MusicPartyLauncher.exe
-```
-
-Keep the launcher inside the project directory. Enter the host’s NetEase Cookie locally in the launcher and click **启动音乐房间** (Start room). The launcher installs the NetEase provider dependencies on first use. Once the services are ready, open the [local room](http://127.0.0.1:5000) and scan the QR code with the same account to unlock host controls.
-
-<a name="docker"></a>
-### Docker Compose
-
-Create a private `.env` file in the repository root with a single line, `MUSICPARTY_NETEASE_COOKIE='replace with the host cookie'`. Alternatively, inject that variable through your deployment environment. Keep the file out of version control.
-
-```sh
-docker compose config --quiet
-docker compose up --build -d
-```
-
-Open the [local room](http://127.0.0.1:2706). Compose maps host port `2706` to container port `5000`. This can expose the service to other devices. For a reverse proxy on the same host, bind to `127.0.0.1:2706:5000`. The default Compose file does not mount a persistent volume. For a long-lived installation, set `DataPath` on the backend and mount a volume at that path before starting the room.
+Switch to a saturated sleeve like *Good Faith* and the same space fills with cyan and blue-grey.
 
 <details>
-<summary>Optional providers and Windows packaging</summary>
+<summary><strong>How the palette and mesh work</strong>　<sub>OKLCH · Color Thief · WebGL 2</sub></summary>
 
-Set `MUSICPARTY_QQ_COOKIE` for QQ Music or `MUSICPARTY_BILIBILI_SESSDATA` for Bilibili (value only). Add the corresponding override after the base Compose file. You can use both overrides together.
+1. **Sampling**　The browser draws the cover on a 192 × 192 canvas. Color Thief selects candidate colours in OKLCH. A separate pass measures median lightness, the spread between the 10th and 90th percentiles and average chroma.
+2. **Contrast**　Median lightness sets the overall brightness. The spread sets the contrast between slots. Low-chroma images get a lower chroma ceiling.
+3. **Rendering**　The WebGL 2 `MeshGradient` from `@paper-design/shaders-react` adds subtle grain. The player caps the pixel count on high-resolution displays, lowers the frame rate when the window loses focus and stops the flow when the page is hidden or covered by a dialog. A CSS gradient takes over if WebGL 2 is unavailable or loses its context.
 
-```sh
-docker compose -f docker-compose.yml -f docker-compose.qq.yml up --build -d
-docker compose -f docker-compose.yml -f docker-compose.bilibili.yml up --build -d
-```
-
-To build a complete Windows distribution, supply a separate MusicFlow publish directory without personal settings or download history. You can skip this step when running from source.
-
-```powershell
-.\scripts\build-release.ps1 -MusicFlowPublishPath "C:\Build\MusicFlow"
-```
-
-The script writes a ZIP and its SHA-256 checksum to `artifacts`.
+[Colour selection](https://github.com/Wynstella/better-music-party/blob/main/music-party/src/utils/covercolor.ts)　·　[Cover cache](https://github.com/Wynstella/better-music-party/blob/main/music-party/src/components/usecoverpalette.ts)　·　[Background renderer](https://github.com/Wynstella/better-music-party/blob/main/music-party/src/components/atmosphere.tsx)
 
 </details>
 
-<a name="release"></a>
-### Windows binary
+<p align="center">
+  <img src="docs/press/rule-a2.svg" width="100%" alt="">
+</p>
 
-Download the asset ending in `windows-x64.zip` from [Releases](https://github.com/Wynstella/better-music-party/releases). Extract the entire archive and keep the subdirectories alongside `BetterMusicParty.exe`. Run the launcher, enter the host’s NetEase Cookie and start the room. The package includes Node.js and .NET. Streaming services still require internet access.
+<a name="type"></a>
 
-<a name="invite"></a>
-## Inviting friends
+## <sub><img src="docs/press/a2.svg" width="57" alt="A2"></sub> Reading the lyrics
 
-Play a song locally first. Point an HTTPS reverse proxy or tunnel at the room entry point. Use `127.0.0.1:5000` for the Windows launcher or `127.0.0.1:2706` for a default Docker deployment on the same host. Send friends the **public HTTPS URL**.
+Type sets the tone on a page with so few words. Track titles use a high-contrast serif. We host the variable *Bodoni Moda* font ourselves and use *Noto Serif SC* for Chinese. The difference between thick and thin strokes gives large titles the feel of printed type.
 
-Keep the internal web server (`3001`), NetEase API (`3002`) and local audio helper (`47836`) private. Allow long-running requests for SignalR long polling. For a private room, restrict access at the proxy. [SakuraFrp automatic HTTPS guide in Chinese](https://doc.natfrp.com/frpc/auto-https.html)
+For lyrics, the eye has to follow line after line as the page scrolls. A sans serif with more even strokes makes that easier.
 
-<a name="audio"></a>
-## Browser audio and the Windows helper
+<p align="center">
+  <img src="docs/press/focus.svg" width="36.2%" alt="Active line centred 42% down the lyrics pane">
+  <a href="docs/screenshots/fantasy-dark.jpg"><img src="docs/screenshots/type-detail.jpg" width="61.5%" alt="Jay Chou producer credit in the lyrics pane. Open the full dark-mode player."></a>
+</p>
 
-Browser playback works without the helper. For a USB DAC, shared or exclusive WASAPI output through mpv, or a taskbar mini player, run the helper on **each listener’s own Windows PC**.
+<p align="center"><sub>The active line sits 42% down the pane　 /　 Click the detail to open the full dark player</sub></p>
 
-1. Open **设置 → 播放与音频 → 音频输出** (Settings → Playback and audio → Audio output). Start the helper and enter the eight-digit pairing code it displays.
-2. Select an existing `mpv.exe` or let the helper install a portable copy. Choose your device and output mode. Exclusive mode can temporarily prevent other apps from using the same device.
-3. Optionally enable the taskbar player. Keep the room open in your browser. The player follows whichever tab currently owns playback.
+The current line sits **just above centre**, leaving more room for the next one. A damped spring carries the lyrics from line to line. When a line wraps or you add a translation or romanisation, the player measures the new block and returns its centre to the same position.
 
-Further reading in Chinese · [Audio setup](docs/audio-output.md) · [Taskbar player](docs/taskbar-mini.md)
+The current line stays sharp. The others shrink, fade and blur slightly with distance. Previous lines fade a little faster, so you can read ahead.
 
-<a name="privacy"></a>
-## Privacy and upgrades
+<sub><img src="docs/press/dots.svg" width="39" alt=""></sub> **Instrumental breaks and scrolling**　Three dots appear above the next line during a long intro or break. Scroll to read the rest and the surrounding lines sharpen. Stop for a few seconds to return to the live position.
 
-- **Only sign in to rooms you trust.** The host’s account determines NetEase playback availability. Authorized requests pass through the room server, so its operator can technically access that data. Comparing tastes requires both listeners to opt in.
-- **Local-only mode** blocks additional NetEase requests for reports. Playback and playlists can still use the network. Revoking consent leaves past room activity intact.
-- **Stop the room and back up before upgrading.** On Windows, room data defaults to `%LOCALAPPDATA%\MusicParty`. The launcher stores the encrypted host credential in `%LOCALAPPDATA%\MusicPartyLauncher\owner-cookie.bin`. Keep backups, keys, cookies and raw logs private. Upgrade the frontend and backend together and reload open tabs.
+<sub><img src="docs/press/shift.svg" width="25" alt=""></sub> **Word timing**　The lyric view uses the line structure from `@applemusic-like-lyrics/core`. With timed words, the highlight travels through each one and leaves a brief glow. Regular LRC files follow whole lines.
 
-<a name="faq"></a>
-## Troubleshooting
+Switch the **original, translation and romanisation** on or off independently. Hide the original and the other lines grow larger.
 
-| Symptom | What to check |
-| --- | --- |
-| The room works locally but guests stay disconnected | Share the public HTTPS link. Forward all paths to the room entry point and allow long polling. |
-| Lyrics move but there is no sound | Press Play and check whether another tab owns playback. If using mpv, switch to browser audio to isolate device issues. |
-| You can request songs but cannot see host controls | Sign in on the web with the same NetEase account used in the launcher. Linking a public user ID alone cannot verify ownership. |
-| A playlist or report is missing data | Check the session, consent for that category and local-only mode. Available fields and tracks depend on the provider. |
+**Timing adjustments**　Offset the lyrics for Bluetooth headphones in `0.1 s` steps under **歌词**. This only affects your display. If you have permission to seek, clicking a lyric takes the entire room to that line, subtracting your personal offset.
 
-## Development and credits
+<p align="center">
+  <img src="docs/press/rule-a3.svg" width="100%" alt="">
+</p>
 
-The [web client](music-party) uses Next.js, React and Chakra UI. The [ASP.NET Core backend](MusicParty) serves the API and SignalR room. The [launcher](MusicPartyLauncher) and [audio helper](MusicParty.Audio) are separate Windows applications. The [build workflow](.github/workflows/build.yml) tests playback timing, history, browser interactions and synchronization between two clients.
+<a name="motion"></a>
 
-Based on [EveElseIf/MusicParty](https://github.com/EveElseIf/MusicParty) at `a6e1634`, with the original history and attribution preserved. Thanks to the maintainers of [NeteaseCloudMusicApi](https://github.com/Binaryify/NeteaseCloudMusicApi) and the other dependencies. This repository does not relicense the upstream code. Third-party components retain their own licenses. No music files are bundled. Only play and share content you have permission to use.
+## <sub><img src="docs/press/a3.svg" width="57" alt="A3"></sub> Between tracks
+
+A track change can feel abrupt until you give the different parts of the screen slightly different timings.
+
+<p align="center">
+  <a href="docs/screenshots/nurture.jpg"><img src="docs/screenshots/nurture.jpg" width="49%" alt="Look at the Sky in light mode"></a>
+  <a href="docs/screenshots/nurture-dark.jpg"><img src="docs/screenshots/nurture-dark.jpg" width="49%" alt="Look at the Sky in dark mode"></a><br>
+  <img src="docs/press/nurture.svg" width="100%" alt="Nurture in light and dark, four colours per mode">
+</p>
+
+<p align="center"><sub><b>Porter Robinson</b>　Look at the Sky · <i>Nurture</i>　　Light / Dark</sub></p>
+
+**The old title fades first. The lyrics follow a moment later.** Once the sleeve has faded in, the background keeps changing for a fraction of a second.
+
+<p align="center">
+  <img src="docs/press/cut.svg" width="100%" alt="Track change. Previous text layer retained for 600 ms, artwork fades in over 640 ms, colours settle by 820 ms.">
+</p>
+
+A slow connection can leave the new sleeve in place for a while before the colours suddenly change. We decode the next cover in advance and cache recent palettes. If a palette arrives too late, the player can keep the current colours for this track.
+
+Where available, **animated artwork** fades into a looping video. **音乐律动** lets bass energy change the size of the halo even when you freeze the mesh. The optional **waveform** replaces the regular progress bar once analysis finishes.
+
+<sub><img src="docs/press/spark.svg" width="18" alt=""></sub> **Appearance and background**　<sub>Preferences stay in this browser</sub>
+
+<a href="docs/screenshots/appearance.jpg"><img align="right" src="docs/screenshots/appearance.jpg" width="47%" alt="Appearance settings over Look at the Sky"></a>
+
+Open the gear in the upper right to set how much of the artwork you want to see through the interface.
+
+- **Mode and theme colour**　Use a preset or pick a colour for buttons and accents. The default is turquoise. The sleeve still sets the background.
+- **Strength and speed**　Intensity runs from `0–150%`. Above 100% it raises saturation. Speed runs from `0–2×`. Freeze the mesh to keep the colours changing only when you switch tracks.
+- **Glass**　Panels have a frosted surface. Small controls add Glasswork edge refraction in supported browsers. Panel blur runs from `0–200%`.
+
+The system’s reduced-motion preference simplifies the mesh, track changes and cover transitions between windows.
+
+<br clear="all">
+
+<details>
+<summary><strong>Motion and performance</strong>　<sub>Timing · Cache · Fallbacks</sub></summary>
+
+- **Decoding**　Up to 32 palettes stay in memory. With a palette already in place, the player skips a new one that takes longer than 420 ms to arrive after a track change.
+- **Window transitions**　On devices reporting four or fewer logical processors, dialogs use simpler motion and skip the flying sleeve. Removing a decorated button releases its SVG filter. Using the wheel or resizing the window clears the temporary cover.
+
+[Player and transitions](https://github.com/Wynstella/better-music-party/blob/main/music-party/src/components/musicplayer.tsx)　·　[Lyric stage](https://github.com/Wynstella/better-music-party/blob/main/music-party/src/components/lyricstage.tsx)　·　[Cover video and pulse](https://github.com/Wynstella/better-music-party/blob/main/music-party/src/components/trackfx.tsx)
+
+</details>
+
+<p align="center"><sub><a href="docs/screenshots/appearance.jpg">Full screenshot</a>　 ／　 <a href="docs/guide.en.md#display">Display settings</a>　 ／　 <a href="#library">Turn to Side B　↓</a></sub></p>
+
+<p align="center">
+  <a href="#library"><img src="docs/press/side-b.svg" width="100%" alt="Side B"></a>
+</p>
+
+<a name="library"></a>
+
+## <sub><img src="docs/press/b1.svg" width="57" alt="B1"></sub> From the library to your DAC
+
+We also wanted to use the player every day with our own music and audio equipment.
+
+**NetEase Cloud Music** is the main online source. Docker users can enable QQ Music and Bilibili as well. From the request panel, [search for a song](docs/screenshots/search-desktop.jpg), visit an artist, browse popular tracks or choose from daily recommendations and personal playlists.
+
+Open an album and a vinyl record slips out of its sleeve beside the original track list. Pick a few songs, queue the record in order or on shuffle, or share the whole album in chat.
+
+Sign in with your own NetEase account to save a track with the heart. The thumb counts reactions in the room separately.
+
+<p align="center">
+  <a href="docs/screenshots/collection.jpg"><img src="docs/screenshots/collection.jpg" width="46.4%" alt="Album grid in dark mode during Look at the Sky"></a>
+  <a href="docs/screenshots/album.jpg"><img src="docs/screenshots/album.jpg" width="51.6%" alt="Fantasy and its ten tracks during Simple Love"></a>
+</p>
+
+<p align="center"><sub><samp>LOCAL LIBRARY</samp>　Browse by cover　 /　 <samp>ALBUM VIEW</samp>　Queue a record</sub></p>
+
+<details>
+<summary><strong>Local audio</strong>　<sub>Drop in a file · Share a library</sub></summary>
+
+For lossless files and versions missing from streaming services, there are two ways to play your own music.
+
+- **Drop a file into the request panel**　Upload FLAC, WAV, MP3, M4A, OGG or Opus files up to 300 MB each. Add an optional `.lrc` file with the same base name. Everyone in the room can hear that version.
+- **Share the host’s library**　Browse by folder, artist, initial or album cover. NetEase can fill gaps in the artist, album and artwork fields. **Matches update the index and leave your audio files untouched.** Turn on **共享本地曲库** to let guests request songs. File management stays with the host.
+
+</details>
+
+For a USB DAC or a line of lyrics on your Windows taskbar, pair the [Windows audio helper](https://github.com/Wynstella/better-music-party/blob/main/docs/audio-output.md) (`BetterMusicParty.Audio.exe`).
+
+<details>
+<summary><strong>Windows audio and desktop controls</strong>　<sub>mpv · WASAPI · Taskbar lyrics</sub></summary>
+
+- **mpv and WASAPI**　Enter the eight-digit code in the web player and enable local mpv playback. Use an existing `mpv.exe` or let the helper download and verify a portable copy. Choose a device and shared or exclusive WASAPI output in the browser. Room sync, track changes and lyrics continue to work.
+- **Windows 11 taskbar**　The [mini player](https://github.com/Wynstella/better-music-party/blob/main/docs/taskbar-mini.md) places artwork, title and live lyrics in free space on the primary bottom taskbar. It reads icon positions without modifying Explorer. Hover to pause, skip or save a track when permitted. The player hides when space is tight or a full-screen window covers the display. It works with browser and mpv playback.
+
+</details>
+
+<p align="center">
+  <img src="docs/press/rule-b2.svg" width="100%" alt="">
+</p>
+
+<a name="room"></a>
+
+## <sub><img src="docs/press/b2.svg" width="57" alt="B2"></sub> Listening together
+
+Two things can spoil a group session quickly. The player keeps jumping to catch up, or one person fills the queue with a dozen songs.
+
+ASP.NET Core and SignalR keep a shared room timeline. The browser ignores small heartbeat errors and checks for consistent drift across multiple samples before correcting playback.
+
+<p align="center">
+  <a href="docs/screenshots/queue.jpg"><img src="docs/press/up-next.webp" width="100%" alt="Six covers after Simple Love. Click to open the actual desktop queue."></a>
+</p>
+
+<p align="center"><sub>Click the sleeves to open the <a href="docs/screenshots/queue.jpg">desktop queue and estimated start times</a>.</sub></p>
+
+The player separates room controls from personal settings.
+
+<sub><img src="docs/press/pair.svg" width="26" alt=""></sub> **Whole room**　Skipping, seeking, moving a track to the top, reordering and removing songs affect everyone. The host can grant individual permissions. The clock in chat inserts the current song and timestamp into a message.
+
+<sub><img src="docs/press/solo.svg" width="26" alt=""></sub> **Just you**　Pause locally and the room keeps playing. Resume to catch up. Each listener can set their own volume, quality, lyric offset, appearance and audio device.
+
+Choose **顺序播放** for requests in order, ideal for a full album. **轮流点歌** takes one track per listener per round and keeps each person’s picks in their original order.
+
+The desktop queue recalculates **estimated start times** after skips and reordering. Hosts can limit pending requests per person and let similar tracks or room radio take over when the queue runs out.
+
+<details>
+<summary><strong>Rotation example</strong>　<sub>One request per person each round</sub></summary>
+
+| Start | Track / Artist | DJ |
+| :-- | :-- | :-- |
+| <samp>22:15</samp> | **群青**<br><sub>YOASOBI</sub> | River<br><sup>Round 1</sup> |
+| <samp>22:19</samp> | **Look at the Sky**<br><sub>Porter Robinson</sub> | Mika<br><sup>Round 1</sup> |
+| <samp>22:25</samp> | **打上花火**<br><sub>Daoko / 米津玄師</sub> | Xiaozhou<br><sup>Round 1</sup> |
+| <samp>22:29</samp> | **Sea Of Voices**<br><sub>Porter Robinson</sub> | Xiaoman<br><sup>Round 1</sup> |
+| <samp>22:34</samp> | **夜曲**<br><sub>周杰伦</sub> | River<br><sup>Round 2</sup> |
+| <samp>22:38</samp> | **No Fear No More**<br><sub>Madeon</sub> | Mika<br><sup>Round 2</sup> |
+
+[Queue rotation](https://github.com/Wynstella/better-music-party/blob/main/MusicParty/Studio.cs)　·　[Playback clock](https://github.com/Wynstella/better-music-party/blob/main/music-party/src/utils/playbackclock.ts)
+
+</details>
+
+### Listening history, reports and profiles
+
+Click your avatar to open **我的音乐档案**. Browse the calendar by day or open a report for the past seven days, this month, this year or all available history. It includes listening time, favourite tracks and artists, a 24-hour distribution, your most frequent listening partners by time and the longest shared session.
+
+Two people can compare shared tastes when both opt in. Save a `1080 × 1920` poster in the browser with the sleeve palette, **暮色唱片** or **松石画报**.
+
+<details>
+<summary><strong>Listening profiles and consent</strong>　<sub>Cover colours · Taste over time · JSON</sub></summary>
+
+Choose individual NetEase categories under **隐私与数据** to generate a profile in the browser. It includes a cover colour strip, changes in taste and a six-axis radar chart when there is enough data.
+
+Queries pass through the room server. The browser caches results in the current tab for ten minutes. Local-only mode disables extra report queries. You can also import a local JSON list. [Beta 3.0 details](https://github.com/Wynstella/better-music-party/blob/main/docs/beta-3.0.md) · [Privacy and backups](docs/guide.en.md#privacy)
+
+</details>
+
+<p align="center">
+  <img src="docs/press/rule-b3.svg" width="100%" alt="">
+</p>
+
+<a name="host"></a>
+
+## <sub><img src="docs/press/b3.svg" width="57" alt="B3"></sub> Host a room
+
+Each instance runs one room. Hosts need a computer or server that stays on during the session and a NetEase Cloud Music account. Available music and quality depend on the source and account. Guests only need a link and a browser.
+
+> [!NOTE]
+> **Versions**　The player, music profiles, queue rotation, shared library and taskbar controls shown here are from `main`. The [Windows x64 ZIP](docs/guide.en.md#release) linked in the guide is **Beta 2.0**. Use the source build or Docker for the full set of features.
+
+| Run | Port | Best for |
+| :-- | --: | :-- |
+| [Windows source](docs/guide.en.md#windows)<br><sub>`main`</sub> | `5000` | Personal computer with launcher and local library |
+| [Docker Compose](docs/guide.en.md#docker)<br><sub>`main`</sub> | `2706` | Server or NAS with optional sources |
+| [Windows ZIP](docs/guide.en.md#release)<br><sub>Beta 2.0</sub> | `5000` | Quick trial with Node.js and .NET included |
+
+<details>
+<summary><strong>Before launch</strong>　<sub>Windows prerequisites · Docker storage</sub></summary>
+
+**Windows**　Install Git, Node.js 24 and the .NET 10 SDK. Build the client and backend and publish the launcher. Keep the launcher in the repository. Enter the host’s NetEase Cookie and click **启动音乐房间**. [Build instructions](docs/guide.en.md#windows)
+
+**Docker Compose**　Put `MUSICPARTY_NETEASE_COOKIE` in a private `.env` at the repository root. **Mount a volume at the backend’s `DataPath` in `docker-compose.override.yml`** to keep records and keys when you recreate the container. [Docker and extra sources](docs/guide.en.md#docker)
+
+</details>
+
+<sub><img src="docs/press/shift.svg" width="25" alt=""></sub> **Invite listeners**　Test a track locally. Scan the QR code under **账号与设置 → 账号与歌单** with the host’s NetEase account and check for **房间管理**. Point an HTTPS reverse proxy or tunnel to the room port, `5000` on Windows or `2706` for Docker. Open the public address before copying the link in **聊天与邀请**.
+
+<details>
+<summary><strong>Troubleshooting</strong>　<sub>Access · Sound · Host controls</sub></summary>
+
+- **Cannot connect**　A link to `localhost` or `127.0.0.1` points to the listener’s own computer. Preserve `/music`, `/api` and static assets. Allow SignalR long polling. Keep ports `3001`, `3002` and the local helper’s `47836` private.
+- **Lyrics move but there is no sound**　Hover over the play bar and press Play once. If several room tabs are open, this also transfers playback to the current one.
+- **Missing host controls**　A public user ID only enables playlist browsing. Scan the QR code with the same account used to start the room.
+
+[More troubleshooting](docs/guide.en.md#faq) · [Backups and upgrades](docs/guide.en.md#privacy)
+
+</details>
+
+<p align="center">
+  <img src="docs/press/end.svg" width="100%" alt="Runout">
+</p>
+
+<p align="center"><a href="#cover"><strong>↑　Back to sleeve</strong></a>　 <samp>BMP–002　/　33⅓</samp></p>
+
+<p align="center"><a href="docs/guide.en.md">Guide</a> · <a href="https://github.com/Wynstella/better-music-party/blob/main/docs/audio-output.md">Audio helper</a> · <a href="https://github.com/Wynstella/better-music-party/blob/main/docs/taskbar-mini.md">Taskbar</a> · <a href="docs/guide.en.md#privacy">Privacy</a> · <a href="https://github.com/Wynstella/better-music-party/blob/main/CHANGELOG.md">Changes</a> · <a href="https://github.com/Wynstella/better-music-party/issues">Issues</a></p>
+
+<p align="center"><sub>Web player built with Next.js, React and Chakra UI. Room service built with ASP.NET Core and SignalR.</sub><br>
+<sub>Based on <a href="https://github.com/EveElseIf/MusicParty">EveElseIf/MusicParty</a>. Thanks to the maintainers of <a href="https://github.com/Binaryify/NeteaseCloudMusicApi">NeteaseCloudMusicApi</a>, Color Thief, Paper Shaders, Glasswork and AMLL. <a href="docs/guide.en.md#credits">Credits</a></sub><br>
+<sub>Desktop screenshots use local metadata, artwork and credits, a silent track and staged room activity. No music files are included. Only play and share material you have permission to use.</sub></p>

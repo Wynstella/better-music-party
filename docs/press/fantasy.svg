@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="91" viewBox="0 0 1200 91" role="img" aria-label="Fantasy / four scene colours, ink and glow"><title>Fantasy / four scene colours, ink and glow</title>
+<rect x="0" y="0" width="200" height="91" fill="#FF9B97"/>
+<text x="15" y="28" font-family="Consolas,'Liberation Mono',monospace" font-size="17" font-weight="700" fill="#161714" letter-spacing="0" text-anchor="start">01   BASE</text>
+<text x="13" y="70" font-family="Consolas,'Liberation Mono',monospace" font-size="32" font-weight="700" fill="#161714" letter-spacing="-1.3" text-anchor="start">#FF9B97</text>
+<rect x="200" y="0" width="200" height="91" fill="#9A9893"/>
+<text x="215" y="28" font-family="Consolas,'Liberation Mono',monospace" font-size="17" font-weight="700" fill="#161714" letter-spacing="0" text-anchor="start">02   SECOND</text>
+<text x="213" y="70" font-family="Consolas,'Liberation Mono',monospace" font-size="32" font-weight="700" fill="#161714" letter-spacing="-1.3" text-anchor="start">#9A9893</text>
+<rect x="400" y="0" width="200" height="91" fill="#FFD598"/>
+<text x="415" y="28" font-family="Consolas,'Liberation Mono',monospace" font-size="17" font-weight="700" fill="#161714" letter-spacing="0" text-anchor="start">03   LIGHT</text>
+<text x="413" y="70" font-family="Consolas,'Liberation Mono',monospace" font-size="32" font-weight="700" fill="#161714" letter-spacing="-1.3" text-anchor="start">#FFD598</text>
+<rect x="600" y="0" width="200" height="91" fill="#FF807E"/>
+<text x="615" y="28" font-family="Consolas,'Liberation Mono',monospace" font-size="17" font-weight="700" fill="#161714" letter-spacing="0" text-anchor="start">04   MIX</text>
+<text x="613" y="70" font-family="Consolas,'Liberation Mono',monospace" font-size="32" font-weight="700" fill="#161714" letter-spacing="-1.3" text-anchor="start">#FF807E</text>
+<rect x="800" y="0" width="200" height="91" fill="#9D0000"/>
+<text x="815" y="28" font-family="Consolas,'Liberation Mono',monospace" font-size="17" font-weight="700" fill="#f5f2e8" letter-spacing="0" text-anchor="start">05   INK</text>
+<text x="813" y="70" font-family="Consolas,'Liberation Mono',monospace" font-size="32" font-weight="700" fill="#f5f2e8" letter-spacing="-1.3" text-anchor="start">#9D0000</text>
+<rect x="1000" y="0" width="200" height="91" fill="#D9072F"/>
+<text x="1015" y="28" font-family="Consolas,'Liberation Mono',monospace" font-size="17" font-weight="700" fill="#f5f2e8" letter-spacing="0" text-anchor="start">06   GLOW</text>
+<text x="1013" y="70" font-family="Consolas,'Liberation Mono',monospace" font-size="32" font-weight="700" fill="#f5f2e8" letter-spacing="-1.3" text-anchor="start">#D9072F</text>
+
+</svg>

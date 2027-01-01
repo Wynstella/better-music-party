@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="32" viewBox="0 0 1200 32" role="img" aria-label=""><title></title>
+<path d="M0 11L528 11" stroke="#938e84" stroke-width="1.1"/>
+<path d="M672 11L1200 11" stroke="#938e84" stroke-width="1.1"/>
+<path d="M0 16L528 16" stroke="#938e84" stroke-width="1.1"/>
+<path d="M672 16L1200 16" stroke="#938e84" stroke-width="1.1"/>
+<path d="M0 21L528 21" stroke="#938e84" stroke-width="1.1"/>
+<path d="M672 21L1200 21" stroke="#938e84" stroke-width="1.1"/>
+<circle cx="555" cy="16" r="13" stroke="#938e84" stroke-width="0.6" fill="#C8CDCB"/>
+<circle cx="555" cy="16" r="3" stroke="none" stroke-width="1" fill="#161714"/>
+<circle cx="585" cy="16" r="13" stroke="#938e84" stroke-width="0.6" fill="#A09B98"/>
+<circle cx="585" cy="16" r="3" stroke="none" stroke-width="1" fill="#161714"/>
+<circle cx="615" cy="16" r="13" stroke="#938e84" stroke-width="0.6" fill="#00F1EF"/>
+<circle cx="615" cy="16" r="3" stroke="none" stroke-width="1" fill="#161714"/>
+<circle cx="645" cy="16" r="13" stroke="#938e84" stroke-width="0.6" fill="#A3AEC8"/>
+<circle cx="645" cy="16" r="3" stroke="none" stroke-width="1" fill="#161714"/>
+
+</svg>
