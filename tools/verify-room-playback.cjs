@@ -26,6 +26,17 @@ pcm.writeUInt16LE(16, 34); pcm.write('data', 36); pcm.writeUInt32LE(pcm.length -
 for (let i = 44; i < pcm.length; i += 2) pcm.writeInt16LE(Math.round(80 * Math.sin(i * .17)), i);
 
 async function mockRoom(page, owner = false, clock, audioBytes = pcm) {
+  // A slow stylesheet/image can keep goto() waiting past the entire four-second
+  // track. Publish only after both navigation and the SignalR handshake, in either order.
+  let loaded = false;
+  let connected = false;
+  function startPlayback() {
+    if (loaded && connected) event('SetNowPlaying', first, '测试访客', 0, 0, false);
+  }
+  page.once('load', () => {
+    loaded = true;
+    startPlayback();
+  });
   const pending = [];
   const today = new Set();
   const event = (target, ...args) => pending.push({ type: 1, target, arguments: args });
@@ -70,7 +81,8 @@ async function mockRoom(page, owner = false, clock, audioBytes = pcm) {
       if (frame.protocol) {
         pending.push({});
         event('RoomPlaybackState', false, 0);
-        event('SetNowPlaying', first, '测试访客', 0, 0, false);
+        connected = true;
+        startPlayback();
       }
       if (frame.invocationId === undefined) continue;
       if (clock && frame.target === 'RequestSetNowPlaying') {
