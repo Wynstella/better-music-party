@@ -36,7 +36,7 @@ export function DrawerContent({ origin, ...props }: DrawerContentProps & { origi
   const [present,remove] = usePresence();
   const ref = useTriggerReveal(isOpen && present, origin, remove ?? undefined);
   const motion = useWindowMotion(origin ? { opacity: 1 } : { x: placement === 'left' ? '-100%' : '100%' }, origin ? { opacity: 1 } : { x: '0%' });
-  return <ChakraDrawerContent ref={ref} {...props} motionProps={motion} />;
+  return <ChakraDrawerContent ref={ref} containerProps={{zIndex:1551}} {...props} motionProps={motion} />;
 }
 
 export function WindowOverlay(props: ModalOverlayProps) {

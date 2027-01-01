@@ -82,80 +82,6 @@
   backface-visibility: hidden;
 }
 
-/* Chat actions stay close to the message and reveal only when useful. */
-.open-room-chat-entry {
-  position: relative;
-}
-
-.open-room-chat-entry .mp-chat-links {
-  min-height: 0;
-  margin-top: 4px;
-  justify-content: flex-start;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(3px);
-  transition: opacity var(--ui-motion-fast) ease, transform var(--ui-motion-fast) var(--ui-ease-out);
-}
-
-.open-room-chat-entry:is(:hover, :focus-within) .mp-chat-links,
-.open-room-chat-entry[data-focused=true] .mp-chat-links {
-  opacity: 1;
-  pointer-events: auto;
-  transform: none;
-}
-
-.open-room-chat-entry .mp-chat-links button {
-  min-height: 26px;
-  padding-inline: 8px;
-}
-
-.open-room-chat-log[data-density=dense] .open-room-chat-entry {
-  padding-block: 5px;
-}
-
-.open-room-chat-log[data-density=dense] .open-room-chat-text {
-  line-height: 1.5;
-}
-
-.open-room-chat-form {
-  min-height: 42px;
-  padding: 4px;
-  border: 1px solid color-mix(in srgb, var(--room-line) 74%, transparent);
-  border-radius: 15px;
-  background: color-mix(in srgb, var(--room-glass, transparent) 72%, transparent);
-  transition: border-color var(--ui-motion-fast) ease, box-shadow var(--ui-motion-fast) ease;
-}
-
-.open-room-chat-form:focus-within {
-  border-color: color-mix(in srgb, var(--room-ink) 32%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--room-ink) 10%, transparent);
-}
-
-.open-room-chat-form > button {
-  flex: 0 0 32px;
-  width: 32px;
-  min-height: 32px;
-  border: 0;
-  border-radius: 10px;
-  color: var(--room-quiet);
-  background: transparent;
-  transition: color var(--ui-motion-fast) ease, background-color var(--ui-motion-fast) ease, transform var(--ui-motion-fast) ease;
-}
-
-.open-room-chat-form > button:not(:disabled):hover {
-  color: var(--room-ink);
-  background: color-mix(in srgb, var(--room-ink) 8%, transparent);
-}
-
-.open-room-chat-form > button:not(:disabled):active {
-  transform: scale(.94);
-}
-
-.open-room-chat-form .chakra-input {
-  border: 0;
-  box-shadow: none;
-}
-
 /* Mention results are an intentional editing state, never permanent furniture. */
 .room-chat-mentions {
   transform-origin: bottom center;
@@ -333,12 +259,6 @@
     width: min(100%, calc(100vw - 28px));
   }
 
-  .open-room-chat-entry .mp-chat-links {
-    opacity: .9;
-    pointer-events: auto;
-    transform: none;
-  }
-
   .featured-playlist-card,
   .playlist-card-skeleton {
     padding: 5px;
@@ -352,7 +272,6 @@
   }
 
   .open-room-footer .open-room-capsule,
-  .open-room-chat-entry .mp-chat-links,
   .featured-playlist-card,
   .featured-playlist-card > div:first-child,
   .room-members-list > * {
@@ -361,7 +280,6 @@
 }
 
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .open-room-chat-form,
   .featured-playlist-card,
   .room-members-empty,
   .room-empty-chat,

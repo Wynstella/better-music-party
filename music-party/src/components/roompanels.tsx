@@ -2,7 +2,7 @@ import {RequestText} from './today';
 import {openSong} from './studio';
 import { ArrowForwardIcon } from '@chakra-ui/icons';
 import { Avatar, AvatarBadge, Box, Button, Flex, IconButton, Input, Stack, TabPanel, TabPanels, Tabs, Text, Tooltip } from '@chakra-ui/react';
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Music, MusicOrderAction, PlayedSong, RoomEvent, RoomMember } from '../api/musichub';
 import { MusicQueue } from './musicqueue';
 import { PlaybackHistory } from './playbackhistory';
@@ -91,16 +91,26 @@ function useMessageExpiration(messages: readonly ChatMessage[], ttlMs = 60_000) 
 
 const visibleActivityCount = 3;
 
-function ActivityRun({ events, isExpired }: {
+// The portalled tooltip can outlive its scrolled-off row during the exit animation.
+const songTooltipModifiers = [
+  { name: 'preventOverflow', options: { tether: false, altAxis: true, padding: 8 } },
+];
+
+function ActivityRun({ events, isExpired, onResize }: {
   events: ChatMessage[];
   isExpired: (sentAt: string) => boolean;
+  onResize: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const hiddenCount = Math.max(0, events.length - visibleActivityCount);
   return <>
     {hiddenCount > 0 && <button type="button" className="room-activity-toggle" aria-expanded={expanded}
       data-expired={events.every(event => isExpired(event.sentAt)) || undefined}
-      onClick={() => setExpanded(value => !value)}>
+      onClick={() => {
+        setExpanded(value => !value);
+        // Growing a previously short log changes the distance to the end without a scroll event.
+        requestAnimationFrame(onResize);
+      }}>
       {expanded ? '收起动态' : `显示更早的 ${hiddenCount} 条动态`}
     </button>}
     {(expanded ? events : events.slice(hiddenCount)).map(event => <Text key={event.id}
@@ -117,6 +127,13 @@ function chatTimeline(messages: ChatMessage[]) {
     else blocks.push([message]);
   }
   return blocks;
+}
+
+function continuesChat(previous: ChatMessage | undefined, message: ChatMessage) {
+  if (previous?.kind !== 'chat' || !message.userId || previous.userId !== message.userId ||
+      previous.name !== message.name || previous.songId !== message.songId || previous.songName !== message.songName) return false;
+  const gap = Date.parse(message.sentAt) - Date.parse(previous.sentAt);
+  return gap >= 0 && gap <= 120_000;
 }
 
 type MentionState = { start: number; end: number; query: string };
@@ -188,31 +205,57 @@ export function RoomChat({ users,play,openCatalog,song,messages, userId, draft, 
 
   return <div className="open-room-chat">
     <div className="open-room-chat-viewport">
-      <Box ref={scrollRef} className="open-room-chat-log soft-scroll" data-density={messages.length > 60 ? 'dense' : 'normal'} role="log" aria-label="房间聊天" tabIndex={0}
+      <Box ref={scrollRef} className="open-room-chat-log soft-scroll" role="log" aria-label="房间聊天" tabIndex={0}
         onScroll={onScroll} onPointerMove={onPointerMove} onPointerLeave={onPointerLeave} onFocusCapture={onFocusCapture} onBlurCapture={onBlurCapture}>
         {!messages.length && <Text className="room-empty-chat">还没有消息</Text>}
-        {timeline.map(events => {
+        {timeline.map((events, index) => {
           const [message] = events;
-          if (message.kind !== 'chat') return <ActivityRun key={message.id} events={events} isExpired={isExpired} />;
+          if (message.kind !== 'chat') return <ActivityRun key={message.id} events={events} isExpired={isExpired} onResize={onScroll} />;
 
+          const previous = timeline[index - 1]?.[0];
+          const expired = isExpired(message.sentAt);
+          // A visible message must keep its author when the preceding one fades out.
+          const continuation = continuesChat(previous, message) && expired === isExpired(previous.sentAt);
+          const mine = Boolean(userId && message.userId === userId);
+          const author = mine ? '我' : message.name;
+          const time = messageTime(message.sentAt);
           const card=message.content?.match(/^\[(song|artist|album)\/(\d{1,20})\] (.+)$/);
           const reply=()=>{const value='@'+message.name+' 「'+(message.content??'').slice(0,52)+'」 ';updateDraft(value);inputRef.current?.focus()};
           const react=()=>window.dispatchEvent(new CustomEvent('mp-react',{detail:message.id}));
-          const entry = <Box as="article" onDoubleClick={react} className="open-room-chat-entry" tabIndex={0}
-              data-expired={isExpired(message.sentAt) || undefined} data-chat-id={message.id} data-event-id={message.id} data-kind="chat" data-playing-song={message.songName || undefined}
+          const entry = <article className="open-room-chat-entry" tabIndex={0}
+              onDoubleClick={event => { if (!(event.target as Element).closest('button')) react(); }}
+              onPointerUp={event => {
+                if (event.pointerType === 'touch' && !(event.target as Element).closest('button'))
+                  event.currentTarget.focus({ preventScroll: true });
+              }}
+              data-continuation={continuation || undefined} data-mine={mine || undefined}
+              data-expired={expired || undefined} data-chat-id={message.id} data-event-id={message.id} data-kind="chat" data-playing-song={message.songName || undefined}
               data-focused={message.id === focusedId || undefined} data-arriving={message.id === arrivingId || undefined}>
-              <div className="open-room-chat-meta">
-                <span>{userId && message.userId === userId ? '我' : message.name}</span>
-                <time dateTime={message.sentAt}>{messageTime(message.sentAt)}</time>
-              </div>
+              <span className="open-room-chat-author" title={`${author} · ${time}`}>{author}</span>
               <div className="open-room-chat-body">
                 {card?<Flex align="center" gap={1} wrap="wrap"><button className="mp-card" onClick={()=>card[1]==='song'?openSong(card[2]):openCatalog({kind:card[1] as 'album'|'artist',id:card[2],name:card[3]})}>{card[1]==='song'?'♫':card[1]==='album'?'专辑':'歌手'} · {card[3]}</button>{card[1]==='song'&&<button onClick={()=>play(card[2])}><RequestText id={card[2]}/></button>}</Flex>:<p className="open-room-chat-text">{message.content}</p>}
+                {!!message.reactions && <button type="button" className="mp-chat-reaction" onClick={react}>👍 {message.reactions}</button>}
               </div>
-              <div className="mp-chat-links" aria-label="消息操作"><button type="button" onClick={reply}>引用</button>{message.songId&&/^\d+$/.test(message.songId)&&<button type="button" onClick={()=>openSong(message.songId!)}>当时歌曲</button>} {!!message.reactions&&<button type="button" onClick={react}>👍 {message.reactions}</button>}</div>
-            </Box>;
-          return message.songName
-            ? <Tooltip key={message.id} label={`发送时播放《${message.songName}》`} openDelay={200} placement="left" hasArrow>{entry}</Tooltip>
-            : <Fragment key={message.id}>{entry}</Fragment>;
+              <time dateTime={message.sentAt}>{time}</time>
+              <div className="mp-chat-links" role="group" aria-label="消息操作">
+                <button type="button" aria-label="引用" title="引用" onClick={reply}>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5 3 12l7 7M3 12h11c5 0 7 2 7 7" /></svg>
+                </button>
+                {message.songId && /^\d+$/.test(message.songId) &&
+                  <button type="button" aria-label="当时歌曲" title="当时歌曲" onClick={() => openSong(message.songId!)}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M9 18V5l12-2v13M9 9l12-2" />
+                      <ellipse cx="6" cy="18" rx="3" ry="2.5" /><ellipse cx="18" cy="16" rx="3" ry="2.5" />
+                    </svg>
+                  </button>}
+              </div>
+            </article>;
+          const metadata = [
+            continuation && `${author} · ${time}`,
+            message.songName && `发送时播放《${message.songName}》`,
+          ].filter(Boolean).join(' · ');
+          return <Tooltip key={message.id} label={metadata} openDelay={200} placement="left"
+            closeOnScroll modifiers={songTooltipModifiers} hasArrow>{entry}</Tooltip>;
         })}
       </Box>
       {unread > 0 && <Button size="sm" variant="ghost" className="room-glass-button room-chat-unread" onClick={followLatest}>

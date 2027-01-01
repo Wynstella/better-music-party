@@ -112,8 +112,7 @@
 }
 
 .open-room-chat-log > * { flex: 0 0 auto; }
-.open-room-side .open-room-chat-entry:not([data-focused]):not([data-expired]) { opacity: .74; }
-.open-room-side .open-room-chat-entry[data-focused] .open-room-chat-text { text-shadow: none; font-weight: 600; }
+.open-room-side .open-room-chat-entry:not([data-focused]):not([data-expired]) { opacity: .88; }
 .open-room-side .open-room-chat-form { opacity: .72; transition: opacity 180ms ease; }
 .open-room-side .open-room-chat-form:is(:hover, :focus-within) { opacity: 1; }
 .open-room-chat-log.soft-scroll { scrollbar-width: none; }

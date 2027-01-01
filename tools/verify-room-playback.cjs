@@ -207,6 +207,46 @@ async function checkHandoff(page) {
   await log.getByRole('button', { name: '收起动态' }).click();
   assert.equal(await log.locator('[data-event-id="event-1"]').count(), 0);
   console.log('Compact progress, playback history tab and in-place activity folding verified');
+
+  const chats = Array.from({ length: 12 }, (_, i) => ({
+    ...message(i + 6, 'chat'), songId: first.id, songName: first.name,
+  }));
+  chats[2].userId = 'another-listener'; // Same display name.
+  chats[4].songId = '43';
+  mock.event('RoomEvents', chats);
+  const latest = log.locator('[data-chat-id="event-17"]');
+  await latest.waitFor();
+  const grouped = await log.locator('[data-continuation]').evaluateAll(rows => rows.map(row => row.dataset.chatId));
+  assert.deepEqual(grouped, ['event-7', 'event-12', 'event-13', 'event-14', 'event-15', 'event-16', 'event-17']);
+  const height = await latest.evaluate(row => row.offsetHeight);
+  assert.ok(height <= 32, 'A short follow-up fits on one line');
+  await latest.hover();
+  await page.getByRole('tooltip').filter({ hasText: first.name }).waitFor();
+  assert.equal(await latest.evaluate(row => row.offsetHeight), height, 'Actions do not move the text');
+  // Sample the exit frames too. Once the portal unmounts, even a broken page fits again.
+  await log.evaluate(el => {
+    const root = document.documentElement;
+    const width = root.clientWidth;
+    el.addEventListener('scroll', () => {
+      const start = performance.now();
+      let overflow = 0;
+      function sample() {
+        overflow = Math.max(overflow, root.scrollHeight - root.clientHeight, width - root.clientWidth);
+        if (performance.now() - start < 350) requestAnimationFrame(sample);
+        else el.dataset.pageOverflow = String(overflow);
+      }
+      requestAnimationFrame(sample);
+    }, { once: true });
+  });
+  await page.mouse.wheel(0, -640);
+  await page.waitForSelector('[role=log][data-page-overflow]', { timeout: 5000 });
+  assert.equal(await log.getAttribute('data-page-overflow'), '0', 'Chat tooltip must not enlarge the page');
+  assert.ok(await log.evaluate(el => el.scrollTop + el.clientHeight < el.scrollHeight));
+  console.log('Chat scroll stays inside the log while a song tooltip exits');
+  await latest.hover();
+  await latest.getByRole('button', { name: '引用' }).click();
+  assert.equal(await page.getByRole('combobox', { name: '聊天消息' }).inputValue(), '@测试访客 「消息 17」 ');
+  console.log('Compact chat groups only adjacent messages by sender and song, retaining individual replies');
 }
 
 async function checkBufferedIntro(page) {
